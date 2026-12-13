@@ -3,7 +3,7 @@
  * Coquille locale mise en cache à l'installation, la page demandée au réseau d'abord (nouvelle version dès
  * qu'elle existe), le reste servi depuis le cache. Pour forcer une mise à jour, changer VERSION.
  */
-const VERSION = 'v1.1';
+const VERSION = 'v1.2';
 const CACHE = `arx-citharoedi-${VERSION}`;
 const SHELL = [
   './',
@@ -51,5 +51,10 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
+  // network first for every file (a new version shows at once), the cache only when offline
+  event.respondWith(
+    fetch(req)
+      .then((res) => { if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; })
+      .catch(() => caches.match(req))
+  );
 });
