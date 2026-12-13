@@ -4,11 +4,11 @@
 src="${1:-/tmp/citharoedi-photos}"
 dst="${2:-$HOME/Projets/jeux/portail_jeux/img/arx-citharoedi-salus-rockstarii}"
 mkdir -p "$dst"
-order=(9 4 1 titre 6 5 8 7 2)
+order=(4 1 7 titre 6 5 8 9 2)
 for i in 0 1 2 3 4 5 6 7 8; do
   n=$((i + 1))
   convert "$src/${order[$i]}.png" -resize 1280x720! -quality 82 "$dst/$n.jpg"
   convert "$src/${order[$i]}.png" -resize 480x270! -quality 80 "$dst/v$n.jpg"
 done
-convert "$src/9.png" -resize 640x360! -quality 82 "$dst/vignette.jpg"
+convert "$src/4.png" -resize 640x360! -quality 82 "$dst/vignette.jpg"
 ls "$dst" | wc -l
