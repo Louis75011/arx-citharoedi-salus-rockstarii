@@ -1,0 +1,16 @@
+{
+  "name": "Arx Citharoedi : Salus Rockstarii",
+  "short_name": "Arx Citharoedi",
+  "description": "Simili de Rogue Star Rescue : défense d'arène en vue de haut 3D, tir, cartes et stratégie.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#070b1c",
+  "theme_color": "#070b1c",
+  "lang": "fr",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
