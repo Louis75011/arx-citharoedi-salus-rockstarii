@@ -51,6 +51,14 @@ let pausedByMenu = false;
 
 function guideSteps(screen) {
   const where = screen || (game.state === "playing" || game.state === "paused" ? "partie" : "titre");
+  if (where === "partie" && game.mode === "bastion") {
+    return [
+      { title: "Préparation", text: "Avant les vagues, le temps s'arrête : achetez à la boutique, puis posez vos murs, sentinelles, pylônes, canons et gelées avec le curseur (C pose, V change d'objet, ESQ. reprend un objet, TIR = prêt).", at: "#stage" },
+      { title: "Les vagues", text: "Ensuite tout se joue en temps réel : courez, tirez, esquivez (Maj). Il vous reste ce que vous n'avez pas posé : C le pose devant vous, même en plein combat.", at: "#stage" },
+      { title: "Organe Complet", text: "Une sentinelle entre un mur et un pylône forme un Organe Complet : +30 % de dégâts et du Furor. Posez une deuxième sentinelle dessus pour la faire monter de rang." },
+      { title: "Boutique et boss", text: "Entre les vagues, la boutique vend des armes, des objets à poser et la réparation des réacteurs. Quatre arènes, puis le Sanctum et la Massa Informis. Les boss annoncent leurs coups : fuyez les zones rouges." }
+    ];
+  }
   if (where === "partie") {
     return [
       { title: "Courir et tirer", text: "ZQSD ou les flèches pour courir. Le héros vise tout seul l'ennemi le plus proche : maintenez E (ou Espace) pour tirer. Maj esquive, avec un court instant d'invulnérabilité.", at: "#stage" },
@@ -60,9 +68,11 @@ function guideSteps(screen) {
     ];
   }
   return [
-    { title: "Deux façons de jouer", text: "Mode Action : tout en temps réel. Mode Stratégie : le temps s'arrête pour jouer vos cartes (curseur), puis neuf secondes d'assaut. Un ou deux héros, même écran.", at: "#screen-title .btn-grid" },
+    { title: "La Campagne", text: "Le mode principal mêle stratégie et action : une préparation à temps suspendu (boutique, murs, sentinelles, gelées), puis des vagues en temps réel. Un ou deux héros, même écran.", at: "#screen-title .btn-grid" },
+    { title: "Modes bonus", text: "Le menu Modes bonus garde les modes séparés : Action (tout en temps réel, avec des cartes), Stratégie (le temps s'arrête pour jouer ses cartes) et l'Assaut sans fin.", at: '[data-action="bonus"]' },
     { title: "Le Castrum", text: "Entre deux batailles : répartissez les points des héros, équipez-les, forgez le deck et préparez la réserve d'objets.", at: '[data-action="camp"]' },
-    { title: "Les quatre arènes", text: "Forges de Vulcanus, Basilique de l'Écho, Cloaque Technocratique, Scène de l'Arx Maxima : chacune ouvre la suivante. L'Assaut sans fin sert au score." },
+    { title: "Quatre arènes et un boss final", text: "Forges de Vulcanus, Basilique de l'Écho, Cloaque Technocratique, Scène de l'Arx Maxima : chacune ouvre la suivante. La cinquième est le Sanctum, où attend la Massa Informis." },
+    { title: "Réglages", text: "Visée automatique ou manuelle, tir ami, durée de la préparation, écran d'ouverture : tout est dans Réglages de partie.", at: '[data-action="opts"]' },
     { title: "Pause et réglages", text: "Échap (ou Start) ouvre le menu : volumes, difficulté à trois niveaux, plein écran, retour à la salle de jeux." }
   ];
 }
@@ -76,14 +86,14 @@ window.Salle.init({
   onDifficulty: () => { updateHud(); },
   controls: [
     ["Déplacement", "ZQSD, WASD ou flèches (solo)", "Stick gauche ou croix"],
-    ["Tir (visée automatique)", "E, G ou Espace", "X ou gâchette droite (stick droit : viser)"],
-    ["Jouer la carte choisie", "C", "A"],
-    ["Carte suivante, précédente", "V, B", "Bumpers"],
+    ["Tir (visée automatique, ou manuelle dans les réglages)", "E, G, Espace ou clic de souris (la souris vise)", "X ou gâchette droite (stick droit : viser)"],
+    ["Jouer la carte, poser l'objet choisi", "C", "A"],
+    ["Carte ou objet suivant, précédent", "V, B", "Bumpers"],
     ["Esquive", "Maj gauche ou R", "B"],
     ["Furor (RAMPAGE)", "X", "Y"],
     ["Objets de la réserve", "1, 2, 3", "Gâchette gauche"],
     ["Joueur 2", "Flèches, K, J, I, L, U", "Seconde manette"],
-    ["Mode Stratégie : curseur, prêt", "Déplacement, TIR = prêt", ""],
+    ["Préparation et mode Stratégie : curseur, prêt", "Déplacement, TIR = prêt, ESQ. reprend un objet", ""],
     ["Plein écran", "F", ""],
     ["Sur téléphone ou tablette", "Croix glissante, boutons TIR, CARTE, SUIV., ESQ., FUROR ; toucher une carte ou un objet", ""],
     ["Pause", "Échap", "Start"]
@@ -113,7 +123,7 @@ window.Salle.init({
     ["Bourse", saveData.denarii + " denarii"]
   ],
   guide: () => guideSteps(),
-  canOpenByKey: () => game.state === "playing" || game.state === "paused" || game.state === "title" || game.state === "over",
+  canOpenByKey: () => game.state === "playing" || game.state === "paused" || game.state === "title" || game.state === "over" || game.state === "shop",
   button: { top: "6px", left: "6px" }
 });
 
@@ -126,7 +136,7 @@ if (window.Tactile) {
     cols: 3,
     buttons: [
       { id: "a", label: "TIR", code: "KeyE", at: "2/3" },
-      { id: "b", label: "CARTE", code: "KeyC", at: "2/2" },
+      { id: "b", label: "POSER", code: "KeyC", at: "2/2" },
       { id: "c", label: "SUIV.", code: "KeyV", at: "1/2" },
       { id: "d", label: "ESQ.", code: "ShiftLeft", at: "2/1" },
       { id: "e", label: "FUROR", code: "KeyX", at: "1/3" }
@@ -138,6 +148,7 @@ if (window.Tactile) {
       if (game.locus) parts.push(game.locus.name);
       parts.push("Réacteurs " + Math.ceil(game.core), "Vis " + Math.floor(game.vis), "Furor " + Math.floor(game.furor));
       if (game.mode === "strategy") parts.push(game.phase === "ordo" ? "Ordo : TIR = prêt" : "Assaut");
+      if (game.mode === "bastion") parts.push(game.phase === "prep" ? "Préparation " + Math.ceil(game.prepT) + " s : TIR = prêt" : "Vague " + Math.max(1, game.waveIdx + 1));
       if (p1) parts.push("PV " + Math.ceil(p1.hp));
       return parts.join("  ·  ");
     }
@@ -145,11 +156,44 @@ if (window.Tactile) {
 }
 
 // Touch and mouse on the canvas: pick a card, play the selected one, use an object of the belt
+function viewPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * VIEW_W, y: (e.clientY - r.top) / r.height * VIEW_H };
+}
+canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || game.state !== "playing") return;
+  const v = viewPoint(e);
+  if (v.y < BOT) { const w = unproject(v.x, v.y); mouseAim.wx = w.x; mouseAim.wy = w.y; mouseAim.t = performance.now(); }
+});
+window.addEventListener("pointerup", () => { mouseAim.down = false; });
+canvas.addEventListener("pointerleave", () => { mouseAim.down = false; });
 canvas.addEventListener("pointerdown", (e) => {
   if (game.state !== "playing") return;
-  const r = canvas.getBoundingClientRect();
-  const x = (e.clientX - r.left) / r.width * VIEW_W, y = (e.clientY - r.top) / r.height * VIEW_H;
+  const v = viewPoint(e), x = v.x, y = v.y;
   const p1 = game.players[0];
+  if (game.mode === "bastion") {
+    // the arena: during the preparation a tap moves the cursor (a second tap on the same tile places), the mouse fires in a wave
+    if (y > 66 && y < BOT) {
+      if (game.phase === "prep") {
+        const w = unproject(x, y), c = clamp(tileC(w.x), 0, COLS - 1), r = clamp(Math.floor(w.y / TILE), 0, ROWS - 1);
+        if (p1 && !p1.down) {
+          if (p1.cur.c === c && p1.cur.r === r) { const ct = centerOf(c, r); placeKit(p1, KIT_IDS[p1.kitSel || 0], ct.x, ct.y); }
+          else { p1.cur.c = c; p1.cur.r = r; sound.sfxClick(); }
+        }
+      } else if (e.pointerType === "mouse") { mouseAim.down = true; const w = unproject(x, y); mouseAim.wx = w.x; mouseAim.wy = w.y; mouseAim.t = performance.now(); }
+      return;
+    }
+    game.players.forEach((p, idx) => {
+      const px = idx === 0 ? 6 : 486;
+      KIT_IDS.forEach((id, i) => {
+        const k = kitSlotRect(px, i);
+        if (x >= k.x && x <= k.x + k.w && y >= k.y - 8 && y <= k.y + k.h) {
+          if ((p.kitSel || 0) === i) { const t = game.phase === "prep" ? centerOf(p.cur.c, p.cur.r) : aimPoint(p); placeKit(p, id, t.x, t.y); }
+          else { p.kitSel = i; sound.sfxCardSelect(); }
+        }
+      });
+    });
+  }
   for (let i = 0; i < 3; i++) {
     const b = beltRect(i);
     if (x >= b.x && x <= b.x + b.w && y >= b.y - 4 && y <= b.y + b.h + 4 && p1) { useConsumable(p1, i + 1); return; }
@@ -171,10 +215,11 @@ fitCanvas();
 updateHud();
 showOverlay("screen-title");
 requestAnimationFrame(mainLoop);
+startIntro();
 
 // Hook for the automated checks (outils/*.mjs)
 window.__citharoedi = {
   game, saveData: () => saveData, LOCI, CARDS, ENEMIES, BOSSES, HEROES, fps, NO_INPUT,
-  startBattle, beginBattle, updateGame, playCard, tryFuror, useConsumable, spawnEnemy, spawnBoss, placeStruct, computeOrganic, hurtEnemy, killEnemy,
+  startBattle, beginBattle, updateGame, KIT, KIT_IDS, spendPurse, purseTotal, placeKit, closeShop, endPrep, beginPrep, bastionStart, kitOf, unproject, mouseAim, playCard, tryFuror, useConsumable, spawnEnemy, spawnBoss, placeStruct, computeOrganic, hurtEnemy, killEnemy,
   heroStats, endBattle, showOverlay, openCamp, launch, tileAtXY, padTarget, aimPoint, startResol, startOrdo, liveMinions, grantXp, moveBody, buildGrid, renderGame
 };

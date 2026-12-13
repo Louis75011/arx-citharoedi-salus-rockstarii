@@ -56,7 +56,7 @@ function buildPlayerInput(num, allowArrowsForP1, pad, padIdx) {
     if (down("KeyD") || (allowArrowsForP1 && down("ArrowRight"))) i.mx += 1;
     if (down("KeyW") || down("KeyZ") || (allowArrowsForP1 && down("ArrowUp"))) i.my -= 1;
     if (down("KeyS") || (allowArrowsForP1 && down("ArrowDown"))) i.my += 1;
-    i.fire = down("KeyE") || down("KeyG") || down("Space");
+    i.fire = down("KeyE") || down("KeyG") || down("Space") || mouseAim.down;
     i.fireP = just("KeyE") || just("KeyG") || just("Space");
     i.dashP = just("ShiftLeft") || just("KeyR");
     i.cardP = just("KeyC");

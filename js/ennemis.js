@@ -334,6 +334,14 @@ function updateZones(dt) {
 /* ---------------------------------------------------------------- players in action */
 function pickAim(p, inp) {
   if (inp.hasAim) { const l = Math.hypot(inp.ax, inp.ay) || 1; return { dx: inp.ax / l, dy: inp.ay / l, e: null }; }
+  if (!saveData.opts.autoAim) {
+    // manual aim: the mouse (player 1) while it has moved lately, otherwise the direction of the last move
+    if (p.idx === 0 && performance.now() - mouseAim.t < 5000) {
+      const d = dist(p.x, p.y, mouseAim.wx, mouseAim.wy) || 1;
+      return { dx: (mouseAim.wx - p.x) / d, dy: (mouseAim.wy - p.y) / d, e: null };
+    }
+    return null;
+  }
   let best = null, bs = 1e9;
   const mvx = inp.mx, mvy = inp.my;
   game.enemies.forEach((e) => {
@@ -386,9 +394,12 @@ function updatePlayer(p, inp, dt) {
     if (p.respawn <= 0 && game.reinforce > 0 && p.down) { game.reinforce--; respawnPlayer(p, 0.6); }
     return;
   }
-  if (inp.cycleP && p.hand.length) { p.sel = (p.sel + 1) % p.hand.length; sound.sfxCardSelect(); }
-  if (inp.cycleBP && p.hand.length) { p.sel = (p.sel - 1 + p.hand.length) % p.hand.length; sound.sfxCardSelect(); }
-  if (inp.cardP) playCard(p, p.sel);
+  if (game.mode === "bastion") bastionPlayerInput(p, inp);
+  else {
+    if (inp.cycleP && p.hand.length) { p.sel = (p.sel + 1) % p.hand.length; sound.sfxCardSelect(); }
+    if (inp.cycleBP && p.hand.length) { p.sel = (p.sel - 1 + p.hand.length) % p.hand.length; sound.sfxCardSelect(); }
+    if (inp.cardP) playCard(p, p.sel);
+  }
   if (inp.furorP) tryFuror(p);
   if (inp.item) useConsumable(p, inp.item);
   let mx = inp.mx, my = inp.my;
@@ -535,6 +546,11 @@ function updateBullets(dt) {
         }
       }
     }
+    if (!dead && b.from === "hero" && saveData.opts.friendly) {
+      for (const q of game.players) {
+        if (q !== b.owner && !q.down && dist(b.x, b.y, q.x, q.y) < q.r + b.r) { hurtPlayer(q, Math.max(2, b.dmg * 0.4), "ff"); dead = true; break; }
+      }
+    }
     if (dead) game.bullets.splice(i, 1);
   }
   for (let i = game.ebullets.length - 1; i >= 0; i--) {
@@ -599,7 +615,11 @@ function updateFx(dt) {
 
 /* ---------------------------------------------------------------- waves */
 function waveSpec(i) {
-  if (!game.endless) return game.locus.waves[i];
+  if (!game.endless) {
+    const w = game.locus.waves[i];
+    // the campaign has the preparations and the shop, but the heroes bring fewer cards: the waves are a little lighter
+    return game.mode === "bastion" ? Object.assign({}, w, { n: Math.max(8, Math.round(w.n * (game.players.length === 1 ? 0.7 : 0.85))) }) : w;
+  }
   const k = i;
   const n = Math.min(60, 10 + 3 * k);
   const mix = { parasite: Math.max(0.2, 1 - 0.08 * k), molosse: Math.min(0.5, 0.1 + 0.06 * k) };
@@ -650,6 +670,7 @@ function updateWaves(dt) {
     game.waveWait = (game.waveWait == null ? 2.2 : game.waveWait) - dt;
     if (game.waveWait <= 0) {
       game.waveWait = null;
+      if (game.mode === "bastion" && needPrep(game.waveIdx + 1)) { beginPrep(game.waveIdx + 1); return; }
       if (game.endless) {
         const bonus = 6 + game.waveIdx * 2;
         game.gold += bonus;
@@ -735,6 +756,7 @@ function startBattle(opts) {
   game.players.forEach((p) => { fillHand(p, opts.mode === "strategy" ? HAND_STRATEGY : HAND_ACTION); });
   game.banner = { txt: locus.name.toUpperCase(), t: 0, life: 2.6, sub: opts.mode === "strategy" ? "Mode Stratégie : le temps ne passe que pendant l'assaut" : locus.sub };
   computeOrganic();
+  if (opts.mode === "bastion") bastionStart();
 }
 
 function grantXp(id, amount) {
@@ -816,6 +838,8 @@ function updateGame(dt, inputs) {
   if (game.state !== "playing") return;
   game.battleTime += dt;
   if (game.mode === "strategy" && game.phase === "ordo") { updateOrdo(dt, inputs); checkEnd(); return; }
+  if (game.mode === "bastion" && game.phase === "prep") { updatePrep(dt, inputs); checkEnd(); return; }
+  if (game.mode === "bastion" && game.phase === "shop") return;
   simulate(dt, inputs);
   if (game.mode === "strategy" && game.state === "playing") {
     game.resolT -= dt;

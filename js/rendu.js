@@ -197,9 +197,10 @@ function drawPlanPreview(time) {
 function drawTargets(time) {
   game.players.forEach((p) => {
     if (p.down) return;
-    const strat = game.mode === "strategy";
-    if (strat && game.phase !== "ordo") return;
-    const card = p.hand[p.sel];
+    const strat = game.mode === "strategy" || (game.mode === "bastion" && game.phase === "prep");
+    if (game.mode === "strategy" && game.phase !== "ordo") return;
+    const bast = game.mode === "bastion" ? kitOf(p) : null;
+    const card = bast ? (bast.card ? { id: bast.card } : null) : p.hand[p.sel];
     const col = p.idx === 0 ? "#38bdf8" : "#facc15";
     let c, r, ok = true;
     if (strat) { c = p.cur.c; r = p.cur.r; }
@@ -213,6 +214,7 @@ function drawTargets(time) {
     P(x0, y0, 7); const ax = _x, ay = _y; P(x0 + TILE, y0, 7); const bx = _x, by = _y; P(x0 + TILE, y0 + TILE, 7); const cx = _x, cy = _y; P(x0, y0 + TILE, 7); const dx = _x, dy = _y;
     const pulse = 0.5 + 0.5 * Math.sin(time * 8);
     if (strat && card) ok = CARDS[card.id].cat !== "TURRIS" || !!padTarget(x0 + 40, y0 + 40, card.id);
+    if (bast && game.phase === "prep" && !card) ok = !tileHasEntity(c, r) && tileAtXY(x0 + 40, y0 + 40) !== 2;
     poly([ax, ay, bx, by, cx, cy, dx, dy], rgba(ok ? col : "#ef4444", 0.18 + 0.2 * pulse), ok ? col : "#ef4444", 2.5);
   });
 }
@@ -371,6 +373,14 @@ function drawBoss(e, time) {
     rect(X - 14 * s, oy - 50 * s, 28 * s, 6 * s, "#fde68a");
     rect(X + 26 * s, oy - 52 * s, 5 * s, 38 * s, "#d4b483"); rect(X + 18 * s, oy - 58 * s, 22 * s, 9 * s, "#f5f0e0");
     if (e.bid === "hillardum") { ell(X - 38 * s, oy - 26 * s, 9 * s, 6 * s, "#a7f3d0"); }
+  } else if (e.bid === "massa") {
+    const wob = Math.sin(time * 3) * 4;
+    ell(X, oy - 46 * s, (74 + wob) * s, (56 - wob * 0.5) * s, col);
+    for (let i = 0; i < 5; i++) { const a = -Math.PI + i * (Math.PI / 4) + Math.sin(time * 2 + i) * 0.1; ell(X + Math.cos(a) * 76 * s, oy - 30 * s + Math.sin(a) * 34 * s, 17 * s, 13 * s, shade(d.col, 0.85)); }
+    ell(X - 26 * s, oy - 68 * s, 30 * s, 18 * s, "rgba(255,255,255,0.18)");
+    [-30, 0, 30].forEach((dx, i) => { ell(X + dx * s, oy - 60 * s + (i === 1 ? -6 : 0) * s, 12 * s, 14 * s, "#fff7d6"); ell(X + dx * s, oy - 58 * s + (i === 1 ? -6 : 0) * s, 6 * s, 9 * s, d.eye); ell(X + dx * s, oy - 58 * s + (i === 1 ? -6 : 0) * s, 2.5 * s, 6 * s, "#1c0a0a"); });
+    rect(X - 34 * s, oy - 28 * s, 68 * s, 10 * s, "#2a0610");
+    for (let i = 0; i < 8; i++) rect(X - 32 * s + i * 8.5 * s, oy - 28 * s, 4 * s, 7 * s, "#f3e8d0");
   } else {
     ell(X, oy - 54 * s, 66 * s, 52 * s, col);
     for (let i = 0; i < 7; i++) { const a = -Math.PI + i * (Math.PI / 6); poly([X + Math.cos(a) * 60 * s - 5 * s, oy - 54 * s + Math.sin(a) * 46 * s, X + Math.cos(a) * 60 * s + 5 * s, oy - 54 * s + Math.sin(a) * 46 * s, X + Math.cos(a) * 82 * s, oy - 54 * s + Math.sin(a) * 66 * s], "#4a3f8f"); }
@@ -396,6 +406,16 @@ function drawAlly(a, time) {
   P(a.x, a.y, 0);
   const X = _x, Y = _y, s = _k * 1.4;
   ell(X, Y, 10 * s, 4 * s, "rgba(0,0,0,0.35)");
+  if (a.slime) {
+    const sq = Math.sin(a.anim * 8) * 0.12;
+    const body = a.flash > 0 ? "#ffffff" : "#4ade80";
+    ell(X, Y - 8 * s * (1 + sq), 11 * s * (1 - sq), 9 * s * (1 + sq), body);
+    ell(X - 3 * s, Y - 12 * s * (1 + sq), 4 * s, 2.5 * s, "rgba(255,255,255,0.55)");
+    poly([X - 5 * s, Y - 15 * s, X - 3 * s, Y - 23 * s, X - 1 * s, Y - 15 * s], "#86efac"); poly([X + 1 * s, Y - 15 * s, X + 3 * s, Y - 23 * s, X + 5 * s, Y - 15 * s], "#86efac");
+    ell(X - 4 * s, Y - 9 * s, 1.6 * s, 2.2 * s, "#052e16"); ell(X + 4 * s, Y - 9 * s, 1.6 * s, 2.2 * s, "#052e16");
+    bar(X - 9 * s, Y - 27 * s, 18 * s, 3, a.hp / a.maxHp, "#34d399");
+    return;
+  }
   const bob = Math.abs(Math.sin(a.anim * 11)) * 1.5;
   const c = a.flash > 0 ? "#fff" : "#b91c1c";
   rect(X - 5 * s, Y - 8 * s, 4 * s, 8 * s, "#7f1d1d"); rect(X + 1 * s, Y - 8 * s, 4 * s, 8 * s, "#7f1d1d");
@@ -569,6 +589,20 @@ function drawCardFace(card, x, y, w, h, selected, cost, afford, p) {
   if (card.forge > 1) text("+".repeat(card.forge - 1), x + w - 4, yy + 26, 10, "#fde047", "right");
 }
 
+function kitSlotRect(px, i) { const cw = Math.floor((468 - 116) / KIT_IDS.length) - 4; return { x: px + 112 + i * (cw + 4), y: 484, w: cw, h: 52 }; }
+
+function drawKitSlots(p, x, y, w) {
+  KIT_IDS.forEach((id, i) => {
+    const k = KIT[id], r = kitSlotRect(x, i), sel = (p.kitSel || 0) === i, n = p.kit ? p.kit[id] : 0;
+    const yy = sel ? r.y - 7 : r.y;
+    rect(r.x, yy, r.w, r.h, n > 0 ? "#111a38" : "#0b1022");
+    rect(r.x, yy, r.w, 14, n > 0 ? k.col : "#475569");
+    ctx.strokeStyle = sel ? "#ffe08a" : "rgba(224,180,74,0.5)"; ctx.lineWidth = sel ? 2.5 : 1; ctx.strokeRect(r.x + 0.5, yy + 0.5, r.w - 1, r.h - 1);
+    text(String(n), r.x + r.w - 5, yy + 12, 11, "#0b1020", "right");
+    fitText(k.name, r.w - 6, 9).forEach((l, j) => text(l, r.x + r.w / 2, yy + 31 + j * 10, 9, n > 0 ? "#f4ebd9" : "#6b7280", "center"));
+  });
+}
+
 function drawPlayerPanel(p, x, w) {
   const y = 474, h = 66;
   rect(x, y, w, h, "rgba(8,12,32,0.92)");
@@ -583,8 +617,9 @@ function drawPlayerPanel(p, x, w) {
     bar(x + 8, y + 46, 96, 7, game.furor / th, game.furor >= th ? "#fde047" : "#f97316");
     text(game.furor >= th ? "FUROR PRÊT" : "Furor", x + 56, y + 62, 9, game.furor >= th ? "#fde047" : "#94a3b8", "center");
   }
-  const n = game.mode === "strategy" ? HAND_STRATEGY : HAND_ACTION;
-  const cw = Math.floor((w - 116) / n) - 4, ch = 52;
+  if (game.mode === "bastion") { drawKitSlots(p, x, y, w); }
+  const n = game.mode === "bastion" ? 0 : game.mode === "strategy" ? HAND_STRATEGY : HAND_ACTION;
+  const cw = Math.floor((w - 116) / Math.max(1, n)) - 4, ch = 52;
   for (let i = 0; i < n; i++) {
     const cx = x + 112 + i * (cw + 4);
     const card = p.hand[i];
@@ -593,7 +628,7 @@ function drawPlayerPanel(p, x, w) {
     drawCardFace(card, cx, y + 10, cw, ch, i === p.sel, cost, game.vis >= cost, p);
   }
   if (p.down) { rect(x, y, w, h, "rgba(60,0,10,0.6)"); text("TOMBÉ : relève dans " + Math.max(0, Math.ceil(p.respawn)) + " s" + (game.reinforce > 0 ? "" : " (plus de renfort)"), x + w / 2, y + 38, 13, "#fecaca", "center"); }
-  if (game.mode === "strategy" && game.phase === "ordo" && p.ready) text("PRÊT", x + w - 10, y + 62, 13, "#86efac", "right");
+  if (((game.mode === "strategy" && game.phase === "ordo") || (game.mode === "bastion" && game.phase === "prep")) && p.ready) text("PRÊT", x + w - 10, y + 62, 13, "#86efac", "right");
 }
 
 function drawHud(time) {
@@ -604,13 +639,19 @@ function drawHud(time) {
   bar(14, 19, 312, 15, game.core / game.coreMax, "#3ea6ff");
   text(Math.ceil(game.core) + " / " + game.coreMax, 320, 31, 11, "#fff", "right");
   // vis cells
-  text("VIS", 14, 53, 10, "#86efac");
-  for (let i = 0; i < VIS_MAX; i++) {
-    const f = clamp(game.vis - i, 0, 1);
-    rect(40 + i * 18, 42, 14, 14, "rgba(255,255,255,0.12)");
-    if (f > 0) rect(40 + i * 18, 42 + 14 * (1 - f), 14, 14 * f, game.scramble > 0 ? "#c084fc" : "#4ade80");
+  if (game.mode === "bastion") {
+    text("BOURSE", 14, 53, 10, "#fde68a");
+    text(purseTotal() + " denarii", 62, 54, 11, "#fff");
+    text("Mode Campagne", 228, 54, 10, "#94a3b8", "right");
+  } else {
+    text("VIS", 14, 53, 10, "#86efac");
+    for (let i = 0; i < VIS_MAX; i++) {
+      const f = clamp(game.vis - i, 0, 1);
+      rect(40 + i * 18, 42, 14, 14, "rgba(255,255,255,0.12)");
+      if (f > 0) rect(40 + i * 18, 42 + 14 * (1 - f), 14, 14 * f, game.scramble > 0 ? "#c084fc" : "#4ade80");
+    }
+    text(Math.floor(game.vis) + "/" + VIS_MAX, 228, 54, 10, "#cbd5e1");
   }
-  text(Math.floor(game.vis) + "/" + VIS_MAX, 228, 54, 10, "#cbd5e1");
   // centre
   text(game.locus.name.toUpperCase(), 480, 16, 13, "#ffd36a", "center");
   let info;
@@ -631,7 +672,8 @@ function drawHud(time) {
   text("FUROR (RAMPAGE !)", 946, 14, 10, "#fdba74", "right");
   bar(634, 19, 312, 15, game.furor / th, game.furor >= th ? "#fde047" : "#f97316");
   text(Math.floor(game.furor) + " / " + th, 940, 31, 11, "#fff", "right");
-  text("DENARII : " + (saveData.denarii + game.gold) + "  (+" + game.gold + ")", 946, 54, 11, "#fde68a", "right");
+  if (game.mode === "bastion") text("Butin du combat : +" + game.gold, 946, 54, 11, "#fde68a", "right");
+  else text("DENARII : " + (saveData.denarii + game.gold) + "  (+" + game.gold + ")", 946, 54, 11, "#fde68a", "right");
   text("Renforts " + game.reinforce, 640, 54, 10, "#94a3b8", "left");
   // boss bars
   const bosses = game.enemies.filter((e) => e.boss);
@@ -651,15 +693,22 @@ function drawHud(time) {
     const x = 486;
     rect(x, 474, 468, 66, "rgba(8,12,32,0.92)");
     ctx.strokeStyle = "rgba(224,180,74,0.4)"; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, 474.5, 467, 65);
-    text(game.mode === "strategy" ? "MODE STRATÉGIE : TOUR " + game.turn : "MODE ACTION", x + 10, 492, 11, "#ffd36a");
+    text(game.mode === "bastion" ? "CAMPAGNE : STRATÉGIE ET ACTION" : game.mode === "strategy" ? "MODE STRATÉGIE : TOUR " + game.turn : "MODE ACTION", x + 10, 492, 11, "#ffd36a");
     text("Rempart + tourelle + pylône côte à côte = Organe Complet (+30 %)", x + 10, 508, 9, "#cbd5e1");
     text("Ennemis vaincus : " + game.kills + "   Organes complets : " + game.synergies, x + 10, 522, 9, "#94a3b8");
-    text(game.mode === "strategy" ? "TIR = prêt   C = jouer   V = carte suivante" : "Touches 1, 2, 3 : objets de la réserve", x + 10, 536, 9, "#64748b");
+    text(game.mode === "bastion" ? (game.phase === "prep" ? "TIR = prêt   C = poser   V = suivant   ESQ. = reprendre" : "C = poser devant soi   V = suivant   1, 2, 3 : objets") : game.mode === "strategy" ? "TIR = prêt   C = jouer   V = carte suivante" : "Touches 1, 2, 3 : objets de la réserve", x + 10, 536, 9, "#64748b");
   }
   // strategy banner
   if (game.mode === "strategy" && game.phase === "ordo" && !game.banner) {
     rect(280, 84, 400, 22, "rgba(0,0,0,0.55)");
     text("PHASE D'ORDO : cartes jouables, le temps est suspendu", 480, 99, 12, "#ffe08a", "center");
+  }
+  if (game.mode === "bastion" && game.phase === "prep") {
+    const left = Math.max(0, Math.ceil(game.prepT));
+    rect(250, 76, 460, 40, "rgba(0,0,0,0.6)");
+    text("PRÉPARATION : " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"), 480, 94, 15, left <= 10 ? "#fca5a5" : "#ffe08a", "center");
+    text("Posez murs, sentinelles et gelées. TIR quand vous êtes prêt.", 480, 110, 10, "#e2e8f0", "center", "normal");
+    bar(300, 116, 360, 5, game.prepT / Math.max(1, prepDuration()), "#facc15");
   }
   if (game.mode === "strategy" && game.phase === "resol") {
     bar(380, 84, 200, 8, game.resolT / RESOL_TIME, "#f97316");

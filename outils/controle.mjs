@@ -24,7 +24,8 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, r));
-const base = 'http://localhost:' + server.address().port + '/';
+const base = 'http://localhost:' + server.address().port + '/?nointro';
+const baseIntro = 'http://localhost:' + server.address().port + '/';
 const exe = fs.readdirSync('/home/louisrouanet/.cache/ms-playwright').filter((d) => d.startsWith('chromium_headless_shell'))[0];
 const browser = await chromium.launch({ executablePath: '/home/louisrouanet/.cache/ms-playwright/' + exe + '/chrome-headless-shell-linux64/chrome-headless-shell', args: ['--mute-audio'] });
 const errors = [];
@@ -148,6 +149,101 @@ const GUIDE = JSON.stringify({ main: 1, match: 1, hub: 1, titre: 1, partie: 1 })
   await page.close();
 }
 
+/* ------------------------------------------------------------------ campaign: intro, menu, options, shop, preparation */
+{
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })).newPage();
+  page.on('pageerror', (e) => errors.push('campagne: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/fonts|ERR_|Failed to load/.test(m.text())) errors.push('console: ' + m.text()); });
+  await page.addInitScript((g) => { localStorage.setItem('salle_guide_arx-citharoedi-salus-rockstarii', g); }, GUIDE);
+  await page.goto(baseIntro);
+  await page.waitForFunction(() => window.__citharoedi);
+  check('intro : les signatures sont à l\'écran', await page.evaluate(() => { const i = document.getElementById('intro'); return !i.classList.contains('hidden') && i.classList.contains('run'); }));
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(900);
+  check('intro : une touche la passe', await page.evaluate(() => document.getElementById('intro').classList.contains('hidden')));
+  const groups = await page.evaluate(() => Array.from(document.querySelectorAll('#screen-title .group-title')).map((e) => e.textContent));
+  check('menu : trois sections', groups.length === 3, groups.join(' | '));
+  await page.screenshot({ path: '/tmp/citharoedi-menu.png' });
+  await page.click('[data-action="bonus"]');
+  check('menu Bonus : modes Action, Stratégie, Assaut', await page.evaluate(() => !document.getElementById('screen-bonus').classList.contains('hidden') && document.querySelectorAll('#screen-bonus [data-action]').length === 6));
+  await page.click('#btn-bonus-back');
+  // options
+  await page.click('[data-action="opts"]');
+  const o0 = await page.evaluate(() => JSON.stringify(window.__citharoedi.saveData().opts));
+  check('réglages : visée automatique et tir ami désactivé par défaut', /"autoAim":true/.test(o0) && /"friendly":false/.test(o0), o0);
+  await page.click('#opt-aim'); await page.click('#opt-friendly'); await page.click('#opt-prep');
+  const o1 = await page.evaluate(() => window.__citharoedi.saveData().opts);
+  check('réglages : bascules enregistrées', o1.autoAim === false && o1.friendly === true && o1.prep === 90, JSON.stringify(o1));
+  await page.screenshot({ path: '/tmp/citharoedi-options.png' });
+  await page.click('#opt-aim'); await page.click('#opt-friendly');
+  await page.evaluate(() => { window.__citharoedi.saveData().opts.prep = 30; });
+  await page.click('#btn-opts-back');
+  // campaign, one hero
+  await page.click('[data-action="bast2"]');
+  await page.click('#btn-setup-start');
+  await page.waitForTimeout(200);
+  for (let n = 0; n < 3; n++) { await page.evaluate(() => { if (!document.getElementById('screen-story').classList.contains('hidden')) document.getElementById('btn-story-next').click(); }); await page.waitForTimeout(250); }
+  const st = await page.evaluate(() => { const C = window.__citharoedi; return { phase: C.game.phase, mode: C.game.mode, shop: !document.getElementById('screen-shop').classList.contains('hidden'), kit: C.game.players.map((p) => p.kit) }; });
+  check('campagne : la boutique de départ s\'ouvre', st.mode === 'bastion' && st.phase === 'shop' && st.shop, JSON.stringify(st.kit[0]));
+  check('campagne : 4 de chaque objet de départ (sauf le canon)', st.kit.every((k) => k.mur === 4 && k.sentinelle === 4 && k.pylone === 3 && k.gelee === 2));
+  await page.screenshot({ path: '/tmp/citharoedi-boutique.png' });
+  const bought = await page.evaluate(() => { const C = window.__citharoedi; const b = C.game.purse; return b; });
+  await page.locator('#shop-body .shop-row').nth(1).locator('button').first().click();
+  const after = await page.evaluate(() => window.__citharoedi.game.players[0].kit);
+  check('boutique : achat d\'un mur, bourse débitée', after.mur === 5 && (await page.evaluate(() => window.__citharoedi.game.purse)) === bought - 20, JSON.stringify(after));
+  await page.click('#btn-shop-go');
+  await page.waitForTimeout(300);
+  const pr = await page.evaluate(() => { const g = window.__citharoedi.game; return { phase: g.phase, t: Math.round(g.prepT), state: g.state }; });
+  check('préparation : temps suspendu, minuteur du réglage', pr.phase === 'prep' && pr.t === 30 && pr.state === 'playing', JSON.stringify(pr));
+  const e0 = await page.evaluate(() => window.__citharoedi.game.enemies.length);
+  await page.keyboard.down('KeyD'); await page.waitForTimeout(90); await page.keyboard.up('KeyD'); await page.waitForTimeout(120);
+  await page.keyboard.down('KeyC'); await page.waitForTimeout(90); await page.keyboard.up('KeyC'); await page.waitForTimeout(150);
+  await page.keyboard.down('KeyV'); await page.waitForTimeout(90); await page.keyboard.up('KeyV'); await page.waitForTimeout(100);
+  const k1 = await page.evaluate(() => { const g = window.__citharoedi.game, p = g.players[0]; return { cur: p.cur, kit: p.kit, sel: p.kitSel, structs: g.structs.length }; });
+  check('préparation : curseur, C pose, V change d\'objet', k1.structs >= 1 && k1.sel === 1, JSON.stringify(k1));
+  await page.screenshot({ path: '/tmp/citharoedi-preparation.png' });
+  await page.keyboard.down('ShiftLeft'); await page.waitForTimeout(90); await page.keyboard.up('ShiftLeft'); await page.waitForTimeout(150);
+  const k2 = await page.evaluate(() => window.__citharoedi.game.structs.length);
+  check('préparation : ESQ. reprend un objet posé', k2 === k1.structs - 1, k1.structs + ' -> ' + k2);
+  // both ready
+  for (const [k, i] of [['KeyE', 0], ['Enter', 1]]) { for (let n = 0; n < 4; n++) { if (await page.evaluate((i) => window.__citharoedi.game.players[i].ready || window.__citharoedi.game.phase !== 'prep', i)) break; await page.keyboard.down(k); await page.waitForTimeout(140); await page.keyboard.up(k); await page.waitForTimeout(160); } }
+  await page.waitForTimeout(300);
+  const wv = await page.evaluate(() => { const g = window.__citharoedi.game; return { phase: g.phase, wave: g.waveIdx }; });
+  check('préparation : tous prêts, la vague 1 démarre', wv.phase === 'wave' && wv.wave === 0, JSON.stringify(wv));
+  // friendly fire
+  const ff = await page.evaluate(() => {
+    const C = window.__citharoedi, g = C.game; const o = C.saveData().opts;
+    const [a, b] = g.players; b.x = a.x + 60; b.y = a.y; b.hp = b.maxHp; b.invul = 0;
+    o.friendly = false;
+    g.bullets.push({ x: b.x - 10, y: b.y, vx: 300, vy: 0, dmg: 40, r: 5, life: 1, from: 'hero', owner: a, pierce: 0, col: '#fff', hit: [] });
+    for (let i = 0; i < 12; i++) C.updateGame(1 / 60, [C.NO_INPUT, C.NO_INPUT]);
+    const off = b.hp;
+    o.friendly = true; b.invul = 0; b.x = a.x + 60; b.y = a.y;
+    g.bullets.push({ x: b.x - 10, y: b.y, vx: 300, vy: 0, dmg: 40, r: 5, life: 1, from: 'hero', owner: a, pierce: 0, col: '#fff', hit: [] });
+    for (let i = 0; i < 12; i++) C.updateGame(1 / 60, [C.NO_INPUT, C.NO_INPUT]);
+    o.friendly = false;
+    return { off: Math.round(off), on: Math.round(b.hp), max: b.maxHp };
+  });
+  check('tir ami : sans effet par défaut, blesse quand il est activé', ff.off === ff.max && ff.on < ff.max, JSON.stringify(ff));
+  // manual aim
+  const aim = await page.evaluate(() => {
+    const C = window.__citharoedi, g = C.game, p = g.players[0]; const o = C.saveData().opts;
+    o.autoAim = false; p.fx = 0; p.fy = 1; C.spawnEnemy('brute', p.x + 150, p.y);
+    const out = { dx: null };
+    for (let i = 0; i < 10; i++) C.updateGame(1 / 60, [Object.assign({}, C.NO_INPUT, { fire: true }), C.NO_INPUT]);
+    const bl = g.bullets.find((q) => q.from === 'hero' && q.owner === p);
+    o.autoAim = true;
+    return { shot: !!bl, vx: bl ? Math.round(bl.vx) : null, vy: bl ? Math.round(bl.vy) : null };
+  });
+  check('visée manuelle : le tir part dans le sens du regard et non sur l\'ennemi', aim.shot && Math.abs(aim.vx) < Math.abs(aim.vy), JSON.stringify(aim));
+  await page.evaluate(() => { const C = window.__citharoedi, g = C.game; g.enemies = []; g.spawnQ = []; g.waveIdx = 1; g.waveWait = 0.05; g.waveTimer = 999; });
+  await page.waitForTimeout(500);
+  const pp = await page.evaluate(() => { const g = window.__citharoedi.game; return g.phase; });
+  check('entre les vagues 2 et 3, la préparation revient (boutique)', pp === 'shop' && await page.evaluate(() => !document.getElementById('screen-shop').classList.contains('hidden')), pp);
+  await page.close();
+}
+
 /* ------------------------------------------------------------------ touch screen */
 const touch = async (cdp, type, x, y, id = 1) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id }] });
 const rect = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; }, sel);
@@ -178,7 +274,7 @@ for (const v of [{ name: 'téléphone vertical', viewport: { width: 390, height:
   check('la croix déplace le héros à droite (' + Math.round(x0) + ' vers ' + Math.round(x1) + ')', x1 > x0 + 20);
   await page.evaluate(() => { window.__k = []; window.addEventListener('keydown', (e) => window.__k.push('d:' + e.code)); window.addEventListener('keyup', (e) => window.__k.push('u:' + e.code)); });
   const bs = await page.evaluate(() => Array.from(document.querySelectorAll('#tact .t-b')).map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
-  for (const [label, code] of [['TIR', 'KeyE'], ['CARTE', 'KeyC'], ['SUIV.', 'KeyV'], ['ESQ.', 'ShiftLeft'], ['FUROR', 'KeyX']]) {
+  for (const [label, code] of [['TIR', 'KeyE'], ['POSER', 'KeyC'], ['SUIV.', 'KeyV'], ['ESQ.', 'ShiftLeft'], ['FUROR', 'KeyX']]) {
     const b = bs.find((q) => q.t === label);
     if (!b) { check('bouton ' + label + ' présent', false); continue; }
     await touch(cdp, 'touchStart', b.x, b.y, 5); await page.waitForTimeout(90); await touch(cdp, 'touchEnd'); await page.waitForTimeout(60);

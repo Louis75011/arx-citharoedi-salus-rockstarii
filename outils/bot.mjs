@@ -2,7 +2,7 @@
 /*
  * Automatic player in an invisible, silent Chromium: plays whole battles without drawing
  * (simulation only) to look at balance, deadlocks and errors.
- * Usage: node outils/bot.mjs [locus 0..3] [action|strategy|endless] [players 1|2] [difficulty] [maxSeconds]
+ * Usage: node outils/bot.mjs [locus 0..4] [bastion|action|strategy|endless] [players 1|2] [difficulty] [maxSeconds]
  */
 import { createRequire } from 'module';
 import http from 'http';
@@ -43,7 +43,7 @@ const result = await page.evaluate(({ locus, mode, players, diff, maxSec }) => {
   const C = window.__citharoedi;
   const g = C.game;
   const sd = C.saveData();
-  sd.unlocked = 4;
+  sd.unlocked = 5;
   sd.p1 = 'guillaumus'; sd.p2 = 'emilius';
   C.startBattle({ mode, numPlayers: players, locusIdx: locus, endless: mode === 'endless', ids: [sd.p1, sd.p2] });
   if (mode === 'endless') g.mode = 'action';
@@ -57,6 +57,9 @@ const result = await page.evaluate(({ locus, mode, players, diff, maxSec }) => {
   while (g.state === 'playing' && frame < limit) {
     frame++;
     const inputs = [];
+    if (g.mode === 'bastion' && g.phase === 'shop') {
+      g.players.forEach((p) => { for (const id of ['sentinelle', 'mur', 'sentinelle', 'pylone', 'gelee']) { if (C.spendPurse(C.KIT[id].price)) p.kit[id]++; } });
+      C.closeShop(); log.preps = (log.preps || 0) + 1; }
     g.players.forEach((p, i) => {
       const inp = N();
       inp.fire = true;
@@ -66,7 +69,22 @@ const result = await page.evaluate(({ locus, mode, players, diff, maxSec }) => {
       inp.my = Math.abs(p.y - ty) > 14 ? Math.sign(ty - p.y) : 0;
       if (frame % 150 === 0) inp.dashP = true;
       if (g.furor >= 100 && frame % 40 === 0) inp.furorP = true;
-      if (g.mode === 'strategy' && g.phase === 'ordo') {
+      if (g.mode === 'bastion' && g.phase === 'prep') {
+        // sentinels behind walls on the build pads, jellies near the front, then ready
+        const order = ['mur', 'sentinelle', 'pylone', 'sentinelle', 'gelee'];
+        if (frame % 3 === 0) {
+          let placed = false;
+          for (const id of order) {
+            if (!(p.kit[id] > 0)) continue;
+            const pad = pads[padIdx++ % pads.length];
+            placed = C.placeKit(p, id, pad.c * 80 + 40, pad.r * 80 + 40);
+            if (placed) { log.plays++; break; }
+          }
+          if (!placed) inp.fireP = true;
+        }
+      } else if (g.mode === 'bastion') {
+        if (frame % 200 === i * 70) { const id = ['sentinelle', 'mur', 'gelee'][(frame / 200 | 0) % 3]; const t = C.aimPoint(p); if (C.placeKit(p, id, t.x, t.y)) log.plays++; }
+      } else if (g.mode === 'strategy' && g.phase === 'ordo') {
         // play every affordable card then call ready
         if (frame % 4 === 0) {
           let played = false;
@@ -104,7 +122,7 @@ const result = await page.evaluate(({ locus, mode, players, diff, maxSec }) => {
     if (frame % 600 === 0) { try { C.renderGame(); } catch (e) { return { error: 'render ' + e.message + e.stack }; } }
   }
   const r = g.lastResult || {};
-  return { state: g.state, frame, seconds: Math.round(frame / 60), core: Math.round(g.core), coreMax: g.coreMax, wave: g.waveIdx, won: r.won, kills: r.kills, bossStarted: g.bossStarted, plays: log.plays, maxEnemies: log.maxEnemies, synergies: g.synergies, furor: Math.round(g.furor), gold: g.gold, bossAt: log.bossAt, bossHp: log.bossHp, trace: log.trace };
+  return { state: g.state, frame, seconds: Math.round(frame / 60), core: Math.round(g.core), coreMax: g.coreMax, wave: g.waveIdx, won: r.won, kills: r.kills, bossStarted: g.bossStarted, plays: log.plays, maxEnemies: log.maxEnemies, synergies: g.synergies, furor: Math.round(g.furor), gold: g.gold, bossAt: log.bossAt, preps: log.preps, allies: g.allies.length, structs: g.structs.length, bossHp: log.bossHp, trace: log.trace };
 }, { locus, mode, players, diff, maxSec });
 console.log(JSON.stringify(result));
 if (errors.length) { console.log('ERREURS :'); errors.slice(0, 8).forEach((e) => console.log('  ' + e)); }

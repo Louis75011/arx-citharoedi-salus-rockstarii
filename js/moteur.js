@@ -53,8 +53,8 @@ function buildGrid(locus) {
       if (c === 0 && (r === 1 || r === 5)) t = 6;
       else if ((r === 2 && (c === 3 || c === 4 || c === 5)) || (c === 9 && (r === 1 || r === 5))) t = 2;
       else if (locus.id === "vulcanus" && (c === 5 || c === 6) && (r === 0 || r === 1)) t = 3;
-      else if (locus.id === "arx_maxima" && (c === 6 || c === 7) && r === 0) t = 3;
-      else if ((locus.id === "basilica" || locus.id === "arx_maxima") && ((c === 3 && r === 3) || (c === 4 && r === 4) || (c === 6 && r === 2))) t = 4;
+      else if ((locus.id === "arx_maxima" || locus.id === "sanctum") && (c === 6 || c === 7) && r === 0) t = 3;
+      else if ((locus.id === "basilica" || locus.id === "arx_maxima" || locus.id === "sanctum") && ((c === 3 && r === 3) || (c === 4 && r === 4) || (c === 6 && r === 2))) t = 4;
       else if (locus.id === "cloaca" && (c === 5 || c === 6) && (r === 0 || r === 6)) t = 5;
       else if (c >= 2 && c <= 6 && r >= 1 && r <= 5) t = 1;
       row.push(t);
@@ -222,7 +222,7 @@ function cardPower(p, card, def) { return def.dmg * (1 + 0.2 * (card.forge - 1))
 
 // The tile aimed at: the cursor in strategy mode, a point in front of the hero in real time
 function aimPoint(p) {
-  if (game.mode === "strategy") { const c = centerOf(p.cur.c, p.cur.r); return { x: c.x, y: c.y }; }
+  if (game.mode === "strategy" || (game.mode === "bastion" && game.phase === "prep")) { const c = centerOf(p.cur.c, p.cur.r); return { x: c.x, y: c.y }; }
   return { x: clamp(p.x + p.fx * 66, 10, WORLD_W - 10), y: clamp(p.y + p.fy * 66, 10, WORLD_H - 10) };
 }
 

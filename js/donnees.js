@@ -131,6 +131,7 @@ const BOSSES = {
   kassandrum: { name: "KASSANDRUM CACOPHONIA", r: 50, spd: 42, armor: 0.4, col: "#9a6bd6", eye: "#f9a8d4", moves: ["scramble", "ring", "aimed", "summon", "rain"], tele: 1.1, gap: 2.8 },
   crux: { name: "CRUX JOACHIMUS", r: 40, spd: 52, armor: 0.3, col: "#5b6ea8", eye: "#fde68a", moves: ["aimed", "summon", "rain", "aimed"], tele: 1.0, gap: 2.6 },
   hillardum: { name: "HILLARDUM", r: 38, spd: 60, armor: 0.3, col: "#7a4a9a", eye: "#a7f3d0", moves: ["summon", "aimed", "ring", "rift"], tele: 1.0, gap: 2.6 },
+  massa: { name: "MASSA INFORMIS", r: 80, spd: 28, armor: 0.5, col: "#c4202f", eye: "#fde047", moves: ["rain", "sweep", "ring", "summon", "aimed", "rift", "scramble", "sweep", "rain"], tele: 0.95, gap: 2.0 },
   imperator: { name: "ARCHI-MASSA IMPERATOR", r: 70, spd: 34, armor: 0.55, col: "#2a2f5a", eye: "#f87171", moves: ["rain", "sweep", "ring", "summon", "scramble", "aimed", "rift"], tele: 1.0, gap: 2.3 }
 };
 
@@ -163,6 +164,13 @@ const LOCI = [
     pal: { bg: "#0b0720", fa: "#3a2f5e", fb: "#322856", wall: "#6a5a9c", pad: "#f4eefc", glow: "#ff5fa8", fog: "#1d0f40" },
     dispatch: "Voici la scène de l'Arx Maxima. Là-haut, la cage du Citharoedus Magnus. L'Archi-Massa Imperator ne chante pas, il couvre. Un dernier effort, et la musique vivante sera libre.",
     waves: [{ n: 16, mix: { parasite: 0.3, molosse: 0.4, inquisitor: 0.3 }, span: 16 }, { n: 18, mix: { molosse: 0.3, inquisitor: 0.3, brute: 0.4 }, span: 20 }, { n: 20, mix: { molosse: 0.3, inquisitor: 0.3, brute: 0.4 }, span: 22 }]
+  },
+  {
+    id: "sanctum", name: "Sanctum de la Massa Informis", sub: "Le cœur du bruit blanc, dernier combat", boss: ["massa"], bossHp: 6500, denarii: 360, xp: 520, scale: 2.2,
+    mod: "Le boss final : un agrégat gélatineux qui reprend tous les gestes des autres. Dalles dorées au centre, lave au nord.",
+    pal: { bg: "#14050b", fa: "#3b2530", fb: "#33202a", wall: "#6e3b4a", pad: "#f7eaef", glow: "#ff3b5c", fog: "#40091a" },
+    dispatch: "Le Sanctum. Au fond de la salle, la Massa Informis palpite, rouge et luisante, nourrie de tous les bruits blancs. Un seul accord du Citharoedus Magnus la défera : tenez ses vagues, puis frappez-la sans relâche.",
+    waves: [{ n: 14, mix: { parasite: 0.3, molosse: 0.4, inquisitor: 0.3 }, span: 16 }, { n: 16, mix: { molosse: 0.3, inquisitor: 0.3, brute: 0.4 }, span: 20 }, { n: 17, mix: { molosse: 0.3, inquisitor: 0.3, brute: 0.4 }, span: 22 }]
   }
 ];
 
@@ -174,12 +182,15 @@ LOCI.forEach((l) => {
   l.bossHp = Math.round(l.bossHp * 1.5);
 });
 
-const STORY_INTRO ="Le Citharoedus Magnus, barde suprême du rock, dont les accords maintiennent l'harmonie du monde, a été capturé par la Massa Informis : un agrégat gélatineux rouge, né d'une directive technocratique qui voulait remplacer la musique vivante par un bruit blanc standardisé. Privé de son chef d'orchestre, le monde tremble au bord de la cacophonie. Votre escouade, la Legio Harmonica, doit reconquérir quatre sanctuaires acoustiques en protégeant les deux Foci Harmonici, jusqu'à l'extraction du maître. Corpus Organicum : un corps vivant n'est pas une addition d'individus isolés, mais un tout où chaque organe tient sa place. Placez vos défenses en conséquence.";
+const STORY_INTRO ="Le Citharoedus Magnus, barde suprême du rock, dont les accords maintiennent l'harmonie du monde, a été capturé par la Massa Informis : un agrégat gélatineux rouge, né d'une directive technocratique qui voulait remplacer la musique vivante par un bruit blanc standardisé. Privé de son chef d'orchestre, le monde tremble au bord de la cacophonie. Votre escouade, la Legio Harmonica, doit reconquérir quatre sanctuaires acoustiques en protégeant les deux Foci Harmonici, puis affronter la Massa Informis elle-même dans son Sanctum, jusqu'à l'extraction du maître. Corpus Organicum : un corps vivant n'est pas une addition d'individus isolés, mais un tout où chaque organe tient sa place. Placez vos défenses en conséquence.";
 const STORY_END = "La scène est libre. Le Citharoedus Magnus descend de sa cage, ajuste sa guitare et joue un seul accord, si pur que la Massa Informis se défait en poussière rouge. Le monde retrouve son harmonie, et chacun de vos organes, Fabri, Milites et Dux, sa juste place. Sub umbra alarum tuarum. Gloire à Dieu, et au bon accord.";
 const MOTTO = "Sub umbra alarum tuarum";
 
 /* ---------------------------------------------------------------- save */
 function xpForNext(level) { return Math.round(100 * Math.pow(level, 1.5)); }
+
+// Game settings: automatic aim, friendly fire, preparation time, how often the preparation comes back, opening screens
+function defaultOpts() { return { autoAim: true, friendly: false, prep: 60, every: 2, intro: true }; }
 
 function defaultSave() {
   const heroes = {};
@@ -191,6 +202,7 @@ function defaultSave() {
   EQUIPMENT.forEach((e) => { owned[e.id] = e.price === 0; });
   return {
     denarii: 140, p1: "guillaumus", p2: "emilius", locus: 0, unlocked: 1, completed: 0, heroes: heroes, deck: deck, owned: owned,
-    cons: { amphore_huile: 1, cartouche_ether: 1, fiole_furor: 1 }, nextUid: 100, seenIntro: false, bestEndless: 0, mode: "action"
+    cons: { amphore_huile: 1, cartouche_ether: 1, fiole_furor: 1 }, nextUid: 100, seenIntro: false, bestEndless: 0, mode: "action",
+    opts: defaultOpts()
   };
 }

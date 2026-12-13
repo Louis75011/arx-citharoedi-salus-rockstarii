@@ -17,6 +17,7 @@ function loadSave() {
     });
     m.owned = Object.assign({}, base.owned, p.owned || {});
     m.cons = Object.assign({}, p.cons || {});
+    m.opts = Object.assign({}, base.opts, p.opts || {});
     if (!Array.isArray(m.deck) || !m.deck.length) m.deck = base.deck;
     return m;
   } catch (e) {

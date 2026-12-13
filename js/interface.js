@@ -46,7 +46,7 @@ function updateHud() {
   set("menu-gold", saveData.denarii + " denarii");
   set("camp-gold", saveData.denarii + " denarii");
   set("menu-diff-label", diff);
-  set("menu-progress", saveData.completed ? "Campagne achevée " + saveData.completed + " fois" : "Arène " + Math.min(saveData.unlocked, LOCI.length) + " sur " + LOCI.length + " ouverte");
+  set("menu-progress", saveData.completed ? "Campagne achevée " + saveData.completed + " fois" : "Arène " + Math.min(saveData.unlocked, LOCI.length) + " sur " + LOCI.length + " ouverte" + (saveData.unlocked >= LOCI.length ? " : le Sanctum vous attend" : ""));
   const snd = $("btn-bar-sound");
   if (snd) snd.textContent = volume.muted ? "Son : OFF" : "Son : ON";
 }
@@ -71,7 +71,7 @@ function heroLine(id) {
 
 function openSetup(mode, players) {
   setup.mode = mode; setup.players = players;
-  const heads = { action: "Mode Action : temps réel", strategy: "Mode Stratégie : cartes et assaut", endless: "Assaut sans fin" };
+  const heads = { bastion: "Campagne : stratégie et action", action: "Mode Action : temps réel", strategy: "Mode Stratégie : cartes et assaut", endless: "Assaut sans fin" };
   $("setup-heading").textContent = heads[mode] + (players === 2 ? ", deux héros" : ", un héros");
   $("p2-setup-box").classList.toggle("hidden", players !== 2);
   saveData.locus = clamp(saveData.locus, 0, Math.min(saveData.unlocked, LOCI.length) - 1);
@@ -141,6 +141,122 @@ function beginBattle(mode, players, locusIdx) {
   game.compass = game.players.some((p) => playerHas(p, "COMPASS"));
   sound.startMusic(false, locusIdx);
   updateHud();
+}
+
+/* ---------------------------------------------------------------- settings */
+let optsBack = "screen-title";
+const PREP_CHOICES = [20, 30, 45, 60, 90, 120];
+const EVERY_CHOICES = [1, 2, 3];
+
+function renderOpts() {
+  const o = saveData.opts;
+  $("opt-aim").textContent = "Visée : " + (o.autoAim ? "automatique (sur l'ennemi le plus proche)" : "manuelle (stick droit ou souris, sinon dans le sens de la marche)");
+  $("opt-friendly").textContent = "Tir ami : " + (o.friendly ? "activé (les tirs des héros se blessent entre eux)" : "désactivé (on ne se blesse pas)");
+  $("opt-prep").textContent = "Durée de la préparation : " + (o.prep >= 60 ? (o.prep / 60 === Math.floor(o.prep / 60) ? o.prep / 60 + " min" : Math.floor(o.prep / 60) + " min " + (o.prep % 60) + " s") : o.prep + " s") + " (la suivante est plus courte)";
+  $("opt-every").textContent = "Préparation et boutique : " + (o.every === 1 ? "avant chaque vague" : "toutes les " + o.every + " vagues");
+  $("opt-intro").textContent = "Écrans d'ouverture (signatures) : " + (o.intro ? "oui" : "non");
+  $("opt-help").textContent = "Les réglages s'appliquent à tous les modes et se gardent d'une partie à l'autre.";
+}
+
+function openOpts(back) { optsBack = back; renderOpts(); showOverlay("screen-opts"); }
+
+function bindOpts() {
+  const o = () => saveData.opts;
+  const done = () => { persistSave(); sound.sfxClick(); renderOpts(); };
+  $("opt-aim").addEventListener("click", () => { o().autoAim = !o().autoAim; done(); });
+  $("opt-friendly").addEventListener("click", () => { o().friendly = !o().friendly; done(); });
+  $("opt-prep").addEventListener("click", () => { const i = PREP_CHOICES.indexOf(o().prep); o().prep = PREP_CHOICES[(i + 1) % PREP_CHOICES.length]; done(); });
+  $("opt-every").addEventListener("click", () => { const i = EVERY_CHOICES.indexOf(o().every); o().every = EVERY_CHOICES[(i + 1) % EVERY_CHOICES.length]; done(); });
+  $("opt-intro").addEventListener("click", () => { o().intro = !o().intro; done(); });
+}
+
+/* ---------------------------------------------------------------- shop between waves (Campagne) */
+function openShop() {
+  game.phase = "shop";
+  renderShop();
+  showOverlay("screen-shop");
+}
+
+function renderShop() {
+  const box = $("shop-body");
+  box.innerHTML = "";
+  const boss = game.pending >= game.locus.waves.length;
+  $("shop-title").textContent = game.pending === 0 ? "Boutique de départ : " + game.locus.name : boss ? "Boutique avant le boss" : "Boutique : avant la vague " + (game.pending + 1);
+  $("shop-sub").textContent = "Les denarii dépensés ici sont pris sur votre bourse de bataille (butin du combat compris). Le lot de chaque héros se reconstitue à chaque préparation.";
+  $("shop-purse").textContent = purseTotal() + " denarii";
+  const el = (tag, cls, html) => { const d = document.createElement(tag); if (cls) d.className = cls; if (html != null) d.innerHTML = html; return d; };
+  const btn = (label, fn, disabled, cls) => { const b = el("button", cls || "", label); b.type = "button"; b.disabled = !!disabled; b.addEventListener("click", () => { fn(); renderShop(); const f = $("shop-body").querySelector("button:not(:disabled)"); if (f) f.classList.add("focused"); }); return b; };
+  game.players.forEach((p) => {
+    const sec = el("div", "shop-card shop-section");
+    sec.appendChild(el("div", "shop-card-header", "<span>" + p.hero.name + "</span><span>PV " + Math.round(p.hp) + " / " + p.maxHp + "</span>"));
+    sec.appendChild(el("div", "shop-card-desc", "Armes"));
+    const wr = el("div", "shop-row");
+    WEAPON_SHOP.forEach((w) => {
+      const own = !!p.owned[w.id], cur = p.weapon === WEAPONS[w.id];
+      const label = "<strong>" + w.name + "</strong><small>" + w.desc + "</small>";
+      const b = btn(cur ? w.name + " : équipée" : own ? w.name + " : équiper" : w.name + " : " + w.price, () => {
+        if (!own) { if (!spendPurse(w.price)) return; p.owned[w.id] = true; }
+        p.weapon = WEAPONS[w.id];
+      }, cur || (!own && purseTotal() < w.price), cur ? "owned" : "");
+      b.innerHTML = label + "<small>" + (cur ? "Équipée" : own ? "Possédée : équiper" : "Prix : " + w.price) + "</small>";
+      wr.appendChild(b);
+    });
+    sec.appendChild(wr);
+    sec.appendChild(el("div", "shop-card-desc", "Objets à poser (un de plus par achat, ou +1 au lot de base)"));
+    const kr = el("div", "shop-row");
+    KIT_IDS.forEach((id) => {
+      const k = KIT[id];
+      const b = btn("", () => { if (spendPurse(k.price)) p.kit[id]++; }, purseTotal() < k.price);
+      b.innerHTML = "<strong>" + k.name + " : " + p.kit[id] + " (lot " + p.kitBase[id] + ")</strong><small>" + k.desc + "</small><small>+1 pour " + k.price + "</small>";
+      kr.appendChild(b);
+    });
+    sec.appendChild(kr);
+    const ur = el("div", "shop-row");
+    KIT_IDS.forEach((id) => {
+      const k = KIT[id], cost = k.price * (2 + p.kitBase[id]);
+      const b = btn("", () => { if (spendPurse(cost)) { p.kitBase[id]++; p.kit[id]++; } }, purseTotal() < cost || p.kitBase[id] >= 9);
+      b.innerHTML = "<strong>Lot de " + k.name.toLowerCase() + " +1</strong><small>Se reconstitue à chaque préparation : " + cost + "</small>";
+      ur.appendChild(b);
+    });
+    sec.appendChild(ur);
+    box.appendChild(sec);
+  });
+  const rep = el("div", "shop-row");
+  const price = REPAIR_PRICE;
+  rep.appendChild(btn("Réparer les réacteurs : +30 % (" + price + ")  Intégrité " + Math.round(game.core) + " / " + game.coreMax, () => { if (spendPurse(price)) healCore(game.coreMax * 0.3); }, game.core >= game.coreMax || purseTotal() < price));
+  box.appendChild(rep);
+}
+
+/* ---------------------------------------------------------------- opening screens (signatures) */
+let introTimer = 0, introOn = false;
+function endIntro() {
+  if (!introOn) return;
+  introOn = false;
+  clearTimeout(introTimer);
+  const el = $("intro");
+  el.classList.add("out");
+  setTimeout(() => el.classList.add("hidden"), 600);
+  const f = document.querySelector(".overlay:not(.hidden) button");
+  if (f) f.focus({ preventScroll: true });
+}
+function startIntro() {
+  const el = $("intro");
+  if (!el) return;
+  if (!saveData.opts.intro || /[?&]nointro/.test(location.search)) { el.classList.add("hidden"); return; }
+  introOn = true;
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.classList.add("run");
+  introTimer = setTimeout(endIntro, reduced ? 2800 : 4700);
+  const skip = (e) => { if (e && e.type === "keydown" && e.repeat) return; endIntro(); };
+  el.addEventListener("pointerdown", skip);
+  window.addEventListener("keydown", (e) => { if (introOn) { e.stopImmediatePropagation(); skip(e); } }, true);
+  const poll = () => {
+    if (!introOn) return;
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
+    if (pads.some((g) => g && g.buttons.some((b) => b.pressed))) { endIntro(); return; }
+    requestAnimationFrame(poll);
+  };
+  requestAnimationFrame(poll);
 }
 
 /* ---------------------------------------------------------------- camp (Castrum) */
@@ -321,7 +437,11 @@ function bindMenus() {
   document.querySelectorAll("[data-action]").forEach((el) => {
     el.addEventListener("click", () => {
       const a = el.dataset.action;
-      if (a === "act1") openSetup("action", 1);
+      if (a === "bast1") openSetup("bastion", 1);
+      else if (a === "bast2") openSetup("bastion", 2);
+      else if (a === "bonus") showOverlay("screen-bonus");
+      else if (a === "opts") openOpts("screen-title");
+      else if (a === "act1") openSetup("action", 1);
       else if (a === "act2") openSetup("action", 2);
       else if (a === "str1") openSetup("strategy", 1);
       else if (a === "str2") openSetup("strategy", 2);
@@ -337,6 +457,11 @@ function bindMenus() {
   document.querySelectorAll(".camp-tab").forEach((b) => b.addEventListener("click", () => { campTab = b.dataset.tab; renderCamp(); }));
   $("btn-camp-back").addEventListener("click", () => { updateHud(); showOverlay("screen-title"); });
   $("btn-camp-play").addEventListener("click", () => openSetup(setup.mode, setup.players));
+  $("btn-bonus-back").addEventListener("click", () => showOverlay("screen-title"));
+  $("btn-opts-back").addEventListener("click", () => showOverlay(optsBack));
+  $("btn-setup-opts").addEventListener("click", () => openOpts("screen-setup"));
+  $("btn-shop-go").addEventListener("click", () => { closeShop(); });
+  bindOpts();
   $("btn-rules-back").addEventListener("click", () => showOverlay("screen-title"));
   $("btn-reset-save").addEventListener("click", async () => {
     const ok = await window.Salle.confirm("Effacer toute la progression (héros, cartes, équipement, denarii) ?", { ok: "Tout effacer", cancel: "Garder" });
