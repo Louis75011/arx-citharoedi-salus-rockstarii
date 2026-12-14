@@ -3,7 +3,7 @@
  * Coquille locale mise en cache à l'installation, la page demandée au réseau d'abord (nouvelle version dès
  * qu'elle existe), le reste servi depuis le cache. Pour forcer une mise à jour, changer VERSION.
  */
-const VERSION = 'v1.2';
+const VERSION = 'v1.2.0';
 const CACHE = `arx-citharoedi-${VERSION}`;
 const SHELL = [
   './',
@@ -18,6 +18,7 @@ const SHELL = [
   'js/moteur.js',
   'js/ennemis.js',
   'js/bastion.js',
+  'js/camera.js',
   'js/rendu.js',
   'js/interface.js',
   'js/jeu.js',

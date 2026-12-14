@@ -25,6 +25,28 @@ function toggleFullscreen() {
   else document.exitFullscreen?.().catch(() => {});
 }
 
+// Re-draws a menu (shop, camp) and puts the focus back on the same place: the page does not jump back to the first button
+function keepFocus(overlayId, redraw) {
+  const ov = $(overlayId);
+  const before = ov ? Array.from(ov.querySelectorAll("button")) : [];
+  const idx = before.findIndex((b) => b.classList.contains("focused"));
+  const top = ov ? (ov.querySelector(".panel") || ov).scrollTop : 0;
+  redraw();
+  if (!ov || idx < 0) return;
+  const all = Array.from(ov.querySelectorAll("button"));
+  if (!all.length) return;
+  const k = Math.min(idx, all.length - 1);
+  let pick = null;
+  for (let d = 0; d < all.length && !pick; d++) {
+    if (all[k + d] && !all[k + d].disabled) pick = all[k + d];
+    else if (all[k - d] && !all[k - d].disabled) pick = all[k - d];
+  }
+  all.forEach((b) => b.classList.remove("focused"));
+  if (pick) pick.classList.add("focused");
+  const panel = ov.querySelector(".panel") || ov;
+  panel.scrollTop = top;
+}
+
 function moveMenuFocus(dir) {
   const overlay = document.querySelector(".overlay:not(.hidden)");
   const list = overlay ? Array.from(overlay.querySelectorAll("button:not(:disabled)")) : [];
@@ -185,7 +207,7 @@ function renderShop() {
   $("shop-sub").textContent = "Les denarii dépensés ici sont pris sur votre bourse de bataille (butin du combat compris). Le lot de chaque héros se reconstitue à chaque préparation.";
   $("shop-purse").textContent = purseTotal() + " denarii";
   const el = (tag, cls, html) => { const d = document.createElement(tag); if (cls) d.className = cls; if (html != null) d.innerHTML = html; return d; };
-  const btn = (label, fn, disabled, cls) => { const b = el("button", cls || "", label); b.type = "button"; b.disabled = !!disabled; b.addEventListener("click", () => { fn(); renderShop(); const f = $("shop-body").querySelector("button:not(:disabled)"); if (f) f.classList.add("focused"); }); return b; };
+  const btn = (label, fn, disabled, cls) => { const b = el("button", cls || "", label); b.type = "button"; b.disabled = !!disabled; b.addEventListener("click", () => { fn(); keepFocus("screen-shop", renderShop); }); return b; };
   game.players.forEach((p) => {
     const sec = el("div", "shop-card shop-section");
     sec.appendChild(el("div", "shop-card-header", "<span>" + p.hero.name + "</span><span>PV " + Math.round(p.hp) + " / " + p.maxHp + "</span>"));
@@ -204,15 +226,16 @@ function renderShop() {
     sec.appendChild(wr);
     sec.appendChild(el("div", "shop-card-desc", "Objets à poser (un de plus par achat, ou +1 au lot de base)"));
     const kr = el("div", "shop-row");
-    KIT_IDS.forEach((id) => {
+    kitList().forEach((id) => {
       const k = KIT[id];
       const b = btn("", () => { if (spendPurse(k.price)) p.kit[id]++; }, purseTotal() < k.price);
       b.innerHTML = "<strong>" + k.name + " : " + p.kit[id] + " (lot " + p.kitBase[id] + ")</strong><small>" + k.desc + "</small><small>+1 pour " + k.price + "</small>";
       kr.appendChild(b);
     });
+    if (kitList().length < KIT_IDS.length) kr.appendChild(el("div", "shop-card-desc", "<strong>Lance-flammes</strong> : verrouillé. Libérez une première arène pour le gagner."));
     sec.appendChild(kr);
     const ur = el("div", "shop-row");
-    KIT_IDS.forEach((id) => {
+    kitList().forEach((id) => {
       const k = KIT[id], cost = k.price * (2 + p.kitBase[id]);
       const b = btn("", () => { if (spendPurse(cost)) { p.kitBase[id]++; p.kit[id]++; } }, purseTotal() < cost || p.kitBase[id] >= 9);
       b.innerHTML = "<strong>Lot de " + k.name.toLowerCase() + " +1</strong><small>Se reconstitue à chaque préparation : " + cost + "</small>";
@@ -284,7 +307,7 @@ function renderCamp() {
   document.querySelectorAll(".camp-tab").forEach((b) => b.classList.toggle("primary", b.dataset.tab === campTab));
   $("camp-gold").textContent = saveData.denarii + " denarii";
   const el = (tag, cls, html) => { const d = document.createElement(tag); if (cls) d.className = cls; if (html != null) d.innerHTML = html; return d; };
-  const btn = (label, fn, disabled, cls) => { const b = el("button", cls || "", label); b.type = "button"; b.disabled = !!disabled; b.addEventListener("click", () => { fn(); renderCamp(); }); return b; };
+  const btn = (label, fn, disabled, cls) => { const b = el("button", cls || "", label); b.type = "button"; b.disabled = !!disabled; b.addEventListener("click", () => { fn(); keepFocus("screen-camp", renderCamp); }); return b; };
 
   if (campTab === "squad") {
     HERO_IDS.forEach((id) => {
@@ -352,6 +375,13 @@ function renderCamp() {
     CARD_IDS.forEach((id) => {
       const def = CARDS[id];
       const card = el("div", "shop-card");
+      if (!hasUnlock(def.unlock)) {
+        card.appendChild(el("div", "shop-card-header", "<span>" + def.name + "</span><span>Verrouillée</span>"));
+        card.appendChild(el("div", "shop-card-desc", def.desc));
+        card.appendChild(btn("Libérez une première arène pour la débloquer", () => {}, true));
+        shop.appendChild(card);
+        return;
+      }
       card.appendChild(el("div", "shop-card-header", "<span>" + def.name + "</span><span>" + (counts[id] || 0) + " dans le deck</span>"));
       card.appendChild(el("div", "shop-card-desc", def.desc));
       card.appendChild(btn("Acquérir : " + def.price + " denarii", () => { if (spend(def.price)) { saveData.deck.push({ uid: "n" + (saveData.nextUid++), id: id, forge: 1 }); persistSave(); } }, saveData.deck.length >= DECK_MAX || saveData.denarii < def.price));
@@ -382,6 +412,7 @@ function showBattleEnd() {
   const lv = r.levels.map((l) => l.name + " niveau " + l.level + (l.ups ? " (+" + l.ups + ")" : "")).join(", ");
   const base = "Ennemis vaincus : <strong>" + r.kills + "</strong><br>Organes complets formés : <strong>" + r.synergies + "</strong><br>Denarii : <strong>+" + r.denarii + "</strong>" + (r.bonus ? " (dont " + r.bonus + " de prime)" : "") + "<br>Expérience : <strong>+" + r.xp + "</strong> : " + lv + "<br>Durée : " + mm + " min " + ss + " s";
   const next = $("btn-end-next"), menu = $("btn-end-menu"), again = $("btn-end-again");
+  const flameNote = r.newFlame ? "<br><strong>Nouveau : la tour lance-flammes (Flammifera Turris) est débloquée.</strong> Elle est dans la boutique de la Campagne et au Castrum." : "";
   again.classList.add("hidden");
   if (game.endless) {
     t.textContent = "Les Foci ont cédé";
@@ -400,7 +431,7 @@ function showBattleEnd() {
   if (r.won) {
     t.textContent = r.final ? "Le Citharoedus Magnus est libre" : "Arène libérée";
     s.textContent = LOCI[game.locusIdx].name + " est reprise." + (r.unlocked ? " Nouvelle arène : " + r.unlocked + "." : "");
-    rew.innerHTML = base;
+    rew.innerHTML = base + flameNote;
     if (r.final) {
       next.textContent = "Le dénouement";
       next.onclick = () => showStory("Sub umbra alarum tuarum", STORY_END, () => openCamp(), "Au Castrum");

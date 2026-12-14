@@ -25,7 +25,7 @@
   <meta name="apple-mobile-web-app-title" content="Arx Citharoedi" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=1.1.1" />
+  <link rel="stylesheet" href="css/style.css?v=1.2.0" />
 </head>
 <body>
 <div id="intro" aria-hidden="true">
@@ -239,19 +239,20 @@
           <tr><td>Esquive</td><td>Maj gauche ou R</td><td>L ou pavé 0</td><td>B</td></tr>
           <tr><td>Furor (RAMPAGE)</td><td>X</td><td>U ou pavé 3</td><td>Y</td></tr>
           <tr><td>Objets de la réserve</td><td>1, 2, 3</td><td></td><td>Gâchette gauche</td></tr>
-          <tr><td>Mode Stratégie</td><td>Curseur : déplacement, TIR = prêt</td><td>Idem</td><td>Idem</td></tr>
+          <tr><td>Préparation et mode Stratégie</td><td>Curseur : déplacement (reste appuyé : il accélère), TIR = prêt</td><td>Idem</td><td>Croix ou stick, X = prêt</td></tr>
+          <tr><td>Saut de zone du curseur</td><td>T</td><td>O</td><td>Select ou clic du stick droit</td></tr>
           <tr><td>Pause</td><td>Échap</td><td>Échap</td><td>Start</td></tr>
         </tbody>
       </table>
       <div class="rules-text">
-        <p><strong>1. Les réacteurs.</strong> Deux réacteurs bleus, à gauche, forment les Foci Harmonici. Si la jauge DEFENSE HEALTH tombe à zéro, la bataille est perdue. Les ennemis viennent de la droite.</p>
+        <p><strong>1. Les réacteurs.</strong> Deux réacteurs bleus, à gauche, forment les Foci Harmonici. Si la jauge DEFENSE HEALTH tombe à zéro, la bataille est perdue. Les ennemis entrent par les portes de l'arène, à l'est et parfois au nord ou au sud. Les arènes sont plus grandes que l'écran : la caméra suit les héros, et le radar en haut à droite montre ennemis, réacteurs et portes.</p>
         <p><strong>2. Tir et esquive.</strong> Le héros vise l'ennemi le plus proche. L'esquive donne un court instant d'invulnérabilité : utilisez-la contre les zones rouges des boss.</p>
-        <p><strong>3. Vis Organica et cartes.</strong> La Vis se régénère. Les cartes TURRIS (tourelles, remparts, pylônes) se posent sur les dalles blanches ; MILES invoque des soldats ; STRATAGEMA et HEROICA agissent d'un coup. Rejouer la même tourelle la fait monter de rang.</p>
-        <p><strong>4. Corpus Organicum.</strong> Une tourelle d'artillerie avec un rempart FRONT et un pylône SUPPORT à côté forme un Organe Complet : plus de dégâts et du Furor. Isolée, elle s'atrophie.</p>
+        <p><strong>3. Vis Organica et cartes.</strong> La Vis se régénère. Les cartes TURRIS (tourelles, remparts, pylônes) se posent sur tout le sol libre, sauf sur un mur, la lave, l'acide, les réacteurs ou près d'une porte (une case rouge explique le refus) ; MILES invoque des soldats ; STRATAGEMA et HEROICA agissent d'un coup. Rejouer la même tourelle la fait monter de rang.</p>
+        <p><strong>4. Corpus Organicum.</strong> Le lance-flammes (Flammifera Turris), gagné en libérant une première arène, brûle tout un cône devant lui à courte portée. Une tourelle d'artillerie, canon ou lance-flammes, avec un rempart FRONT et un pylône SUPPORT à côté forme un Organe Complet : plus de dégâts et du Furor. Isolée, elle s'atrophie.</p>
         <p><strong>5. Furor et RAMPAGE.</strong> En combattant, la jauge de Furor monte. À pleine jauge, le RAMPAGE double votre cadence ; dans l'Arx Maxima il étourdit les sbires.</p>
         <p><strong>0. La Campagne.</strong> Le mode principal. Avant chaque vague (ou toutes les deux vagues, au choix), le temps s'arrête : une boutique (armes, murs, sentinelles, pylônes, canons, gelées alliées), puis une minute pour poser ses défenses avec le curseur. Ensuite la vague se joue en temps réel. Chaque héros reçoit un lot qui se reconstitue à chaque préparation. Quatre arènes, puis le Sanctum et la Massa Informis.</p>
         <p><strong>6. Mode Stratégie.</strong> Le temps est suspendu pendant la phase d'Ordo : posez vos cartes avec le curseur, puis TIR pour être prêt. L'assaut dure neuf secondes. Les attaques du boss sont annoncées (Augure).</p>
-        <p><strong>7. Dissonantia.</strong> Les marques violettes bloquent une dalle quelques secondes ; le Brouillage inverse le coût des cartes.</p>
+        <p><strong>7. Dissonantia.</strong> Les marques violettes bloquent une case quelques secondes ; le Brouillage inverse le coût des cartes.</p>
         <p><strong>8. Castrum.</strong> Entre deux batailles : points d'attributs, équipement, forge des cartes, objets (dont la Plume de phénix).</p>
       </div>
       <div class="row-end"><button type="button" class="primary" id="btn-rules-back">Fermer</button></div>
@@ -275,18 +276,19 @@
   <div class="footer-version" id="app-version">Arx Citharoedi</div>
   <noscript>Ce jeu a besoin de JavaScript.</noscript>
 </div>
-<script src="js/socle.js?v=1.1.1"></script>
-<script src="js/tactile.js?v=1.1.1"></script>
-<script src="js/donnees.js?v=1.1.1"></script>
-<script src="js/sauvegarde.js?v=1.1.1"></script>
-<script src="js/audio.js?v=1.1.1"></script>
-<script src="js/entrees.js?v=1.1.1"></script>
-<script src="js/moteur.js?v=1.1.1"></script>
-<script src="js/ennemis.js?v=1.1.1"></script>
-<script src="js/bastion.js?v=1.1.1"></script>
-<script src="js/rendu.js?v=1.1.1"></script>
-<script src="js/interface.js?v=1.1.1"></script>
-<script src="js/jeu.js?v=1.1.1"></script>
-<script src="js/extras.js?v=1.1.1"></script>
+<script src="js/socle.js?v=1.2.0"></script>
+<script src="js/tactile.js?v=1.2.0"></script>
+<script src="js/donnees.js?v=1.2.0"></script>
+<script src="js/sauvegarde.js?v=1.2.0"></script>
+<script src="js/audio.js?v=1.2.0"></script>
+<script src="js/entrees.js?v=1.2.0"></script>
+<script src="js/moteur.js?v=1.2.0"></script>
+<script src="js/ennemis.js?v=1.2.0"></script>
+<script src="js/bastion.js?v=1.2.0"></script>
+<script src="js/camera.js?v=1.2.0"></script>
+<script src="js/rendu.js?v=1.2.0"></script>
+<script src="js/interface.js?v=1.2.0"></script>
+<script src="js/jeu.js?v=1.2.0"></script>
+<script src="js/extras.js?v=1.2.0"></script>
 </body>
 </html>

@@ -2,8 +2,8 @@
 
 /* =========================================================================
    ENGINE 1/2: world, players, structures, cards, items, resources
-   Coordinates: world 960 x 560 (12 x 7 tiles of 80). Terrain codes:
-   0 floor, 1 build pad, 2 wall, 3 lava, 4 golden echo pad, 5 acid, 6 reactor
+   Coordinates: the arena is COLS x ROWS tiles of 80 units (set per arena by setWorld, 20 to 24 tiles wide).
+   Terrain codes: 0 floor (buildable), 1 floor (same), 2 wall, 3 lava, 4 golden echo slab (buildable, bonus), 5 acid, 6 reactor
    ========================================================================= */
 const game = {
   state: "title", mode: "action", numPlayers: 1, locusIdx: 0, locus: null,
@@ -45,24 +45,19 @@ function shake(n) { game.shake = Math.max(game.shake, n); }
 
 /* ---------------------------------------------------------------- terrain */
 function buildGrid(locus) {
+  setWorld(locus);
   const g = [];
-  for (let r = 0; r < ROWS; r++) {
-    const row = [];
-    for (let c = 0; c < COLS; c++) {
-      let t = 0;
-      if (c === 0 && (r === 1 || r === 5)) t = 6;
-      else if ((r === 2 && (c === 3 || c === 4 || c === 5)) || (c === 9 && (r === 1 || r === 5))) t = 2;
-      else if (locus.id === "vulcanus" && (c === 5 || c === 6) && (r === 0 || r === 1)) t = 3;
-      else if ((locus.id === "arx_maxima" || locus.id === "sanctum") && (c === 6 || c === 7) && r === 0) t = 3;
-      else if ((locus.id === "basilica" || locus.id === "arx_maxima" || locus.id === "sanctum") && ((c === 3 && r === 3) || (c === 4 && r === 4) || (c === 6 && r === 2))) t = 4;
-      else if (locus.id === "cloaca" && (c === 5 || c === 6) && (r === 0 || r === 6)) t = 5;
-      else if (c >= 2 && c <= 6 && r >= 1 && r <= 5) t = 1;
-      row.push(t);
-    }
-    g.push(row);
-  }
+  for (let r = 0; r < ROWS; r++) { const row = []; for (let c = 0; c < COLS; c++) row.push(0); g.push(row); }
+  const fill = (list, t) => (list || []).forEach((b) => {
+    for (let r = b[1]; r < b[1] + (b[3] || 1); r++) for (let c = b[0]; c < b[0] + (b[2] || 1); c++) if (r >= 0 && r < ROWS && c >= 0 && c < COLS) g[r][c] = t;
+  });
+  fill(locus.walls, 2); fill(locus.lava, 3); fill(locus.acid, 5); fill(locus.gold, 4);
+  REACTORS.forEach((rc) => { g[rc.r][rc.c] = 6; });
   return g;
 }
+
+// Where a hero starts (and comes back after a fall): in front of the reactors
+function heroSpawn(idx) { return { x: 200 + idx * 34, y: WORLD_H / 2 + (idx ? 70 : -70) }; }
 
 function tileAtXY(x, y) {
   const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
@@ -134,10 +129,11 @@ function heroWeapon(id) {
 function makePlayer(idx, id) {
   const st = heroStats(id);
   const mul = diffMul();
+  const hs = heroSpawn(idx), sp = nearestFreeSpot(hs.x, hs.y, 12, false);
   return {
     idx: idx, id: id, hero: HEROES[id], stats: st, perks: heroPerks(id), weapon: heroWeapon(id),
-    x: 170 + idx * 24, y: 210 + idx * 140, r: 12, hp: st.maxHp, maxHp: st.maxHp, fx: 1, fy: 0, cd: 0, burst: 0, burstT: 0, burstDx: 1, burstDy: 0,
-    dash: 0, dashCd: 0, dvx: 0, dvy: 0, invul: 0, down: false, respawn: 0, reviveT: 0, rampage: 0, hand: [], sel: 0, cur: { c: 2 + idx, r: 3 },
+    x: sp.x, y: sp.y, r: 12, hp: st.maxHp, maxHp: st.maxHp, fx: 1, fy: 0, cd: 0, burst: 0, burstT: 0, burstDx: 1, burstDy: 0,
+    dash: 0, dashCd: 0, dvx: 0, dvy: 0, invul: 0, down: false, respawn: 0, reviveT: 0, rampage: 0, hand: [], sel: 0, cur: { c: tileC(sp.x), r: Math.floor(sp.y / TILE) }, zoneIdx: 0, curHold: 0,
     ready: false, anim: 0, flash: 0, disc: 0, jetFree: 0, moving: false, target: null, curT: 0, curKey: "", lavaT: 0, acidT: 0, dmgTaken: 0, shotsCrit: 0, diff: mul
   };
 }
@@ -165,7 +161,7 @@ function hurtPlayer(p, d, kind) {
 }
 
 function respawnPlayer(p, pct) {
-  const sp = nearestFreeSpot(170 + p.idx * 24, 250 + p.idx * 60, p.r, false);
+  const hs = heroSpawn(p.idx), sp = nearestFreeSpot(hs.x, hs.y, p.r, false);
   p.x = sp.x; p.y = sp.y; p.down = false; p.hp = Math.max(1, Math.round(p.maxHp * pct)); p.invul = 1.6; p.reviveT = 0;
   sound.sfxRespawn();
   burst(p.x, p.y, 10, 14, "#a7f3d0", 110);
@@ -181,9 +177,11 @@ function healCore(n) {
 
 function damageCore(d, x, y) {
   game.core -= d;
+  game.coreHitT = 0.7;
   game.shake = Math.max(game.shake, 4);
   sound.sfxCoreHit();
-  addText(x == null ? 60 : x, y == null ? 280 : y, "-" + Math.round(d), "#7dd3fc");
+  const rc0 = reactorCenters()[0];
+  addText(x == null ? rc0.x : x, y == null ? rc0.y : y, "-" + Math.round(d), "#7dd3fc");
   if (game.core <= 0) { game.core = 0; }
 }
 
@@ -226,27 +224,51 @@ function aimPoint(p) {
   return { x: clamp(p.x + p.fx * 66, 10, WORLD_W - 10), y: clamp(p.y + p.fy * 66, 10, WORLD_H - 10) };
 }
 
-function isPadTile(c, r) { return c >= 0 && c < COLS && r >= 0 && r < ROWS && (game.grid[r][c] === 1 || game.grid[r][c] === 4); }
-
-function tileHasEntity(c, r) {
-  const x0 = c * TILE, y0 = r * TILE;
-  const inside = (e) => e.x > x0 - e.r * 0.5 && e.x < x0 + TILE + e.r * 0.5 && e.y > y0 - e.r * 0.5 && e.y < y0 + TILE + e.r * 0.5;
-  return game.players.some((p) => !p.down && inside(p)) || game.enemies.some((e) => !e.dead && !e.boss && inside(e)) || game.allies.some(inside);
+// Any open floor of the arena can take a structure, except the tiles around the enemy doors (kept clear)
+function gateNear(c, r) { return GATES.some((g) => Math.abs(g.c - c) <= 1 && Math.abs(g.r - r) <= 1); }
+function isBuildable(c, r) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || !game.grid.length) return false;
+  const t = game.grid[r][c];
+  return (t === 0 || t === 1 || t === 4) && !gateNear(c, r);
 }
 
-// Finds the pad tile a structure card would go on (the aimed tile or the nearest free pad around it)
-function padTarget(tx, ty, cardId) {
+function tileHasEntity(c, r, ignoreHeroes) {
+  const x0 = c * TILE, y0 = r * TILE;
+  const inside = (e) => e.x > x0 - e.r * 0.5 && e.x < x0 + TILE + e.r * 0.5 && e.y > y0 - e.r * 0.5 && e.y < y0 + TILE + e.r * 0.5;
+  return (!ignoreHeroes && game.players.some((p) => !p.down && inside(p))) || game.enemies.some((e) => !e.dead && !e.boss && inside(e)) || game.allies.some(inside);
+}
+
+// Why a structure cannot go on a tile (a short sentence), or null when it can. During a preparation the heroes may stand on the tile.
+function buildProblem(c, r, cardId, ignoreHeroes) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return "Hors de l'arène";
+  const t = game.grid[r][c];
+  if (t === 2) return "Impossible : un mur";
+  if (t === 6) return "Impossible : le réacteur";
+  if (t === 3) return "Impossible : de la lave";
+  if (t === 5) return "Impossible : de l'acide";
+  if (gateNear(c, r)) return "Impossible : trop près d'une porte";
+  const s = structAtCR(c, r);
+  if (s) {
+    if (s.id !== cardId) return "Impossible : case occupée";
+    if (s.rank >= 3) return "Rang maximum atteint";
+  } else if (tileHasEntity(c, r, ignoreHeroes)) return "Impossible : un ennemi ou un allié";
+  if (game.dissonance[r * COLS + c] > 0) return "Impossible : Dissonantia";
+  return null;
+}
+
+// True when the cursor chooses the tile exactly (preparation, strategy order phase): no guessing of a neighbour tile
+function strictPlacing() { return (game.mode === "bastion" && game.phase === "prep") || (game.mode === "strategy" && game.phase === "ordo"); }
+
+// Finds the tile a structure would go on: the exact tile when strict (cursor), otherwise the aimed tile or the nearest free tile around it
+function padTarget(tx, ty, cardId, strict) {
   const c0 = tileC(tx), r0 = Math.floor(ty / TILE);
+  if (strict) return buildProblem(c0, r0, cardId, true) ? null : { c: c0, r: r0 };
   let best = null, bd = 1e9;
   for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
     const c = c0 + dc, r = r0 + dr;
-    if (!isPadTile(c, r)) continue;
+    if (buildProblem(c, r, cardId, false)) continue;
     const s = structAtCR(c, r);
-    const rankable = s && s.id === cardId && s.rank < 3;
-    if (s && !rankable) continue;
-    if (!s && tileHasEntity(c, r)) continue;
-    if (game.dissonance[r * COLS + c] > 0) continue;
-    const ct = centerOf(c, r), d = dist(ct.x, ct.y, tx, ty) + (rankable ? -10 : 0);
+    const ct = centerOf(c, r), d = dist(ct.x, ct.y, tx, ty) + (s ? -10 : 0);
     if (d < bd) { bd = d; best = { c: c, r: r }; }
   }
   return best;
@@ -262,7 +284,8 @@ function placeStruct(p, card, c, r) {
   const s = {
     kind: "struct", id: def.id, def: def, tag: def.tag, c: c, r: r, x: ct.x, y: ct.y, r2: 30, hp: maxHp, maxHp: maxHp, rank: 1,
     dmg: def.dmg * tech * forgeDmg * (vul ? 1.15 : 1), rate: def.rate, range: def.range, cd: rand(0.1, 0.5), shotQ: [], shotT: 0, shield: playerHas(p, "TURRET_SHIELD") ? 25 : 0,
-    flash: 0, organic: false, atrophia: false, boost: 1, gold: game.grid[r][c] === 4, forge: card.forge, owner: p.idx, ang: 0, anim: 0, furT: 0, rise: 0.4, perkMulti: playerHas(p, "RANK2_MULTISHOT")
+    flash: 0, organic: false, atrophia: false, boost: 1, gold: game.grid[r][c] === 4, forge: card.forge, owner: p.idx, ang: 0, anim: 0, furT: 0, rise: 0.4, perkMulti: playerHas(p, "RANK2_MULTISHOT"),
+    fireOn: false, tickT: 0, scanT: 0, tgt: null
   };
   game.structs.push(s);
   game.structMap[r * COLS + c] = s;
@@ -332,10 +355,11 @@ function playCard(p, idx, tx, ty) {
   const tgt = tx == null ? aimPoint(p) : { x: tx, y: ty };
   let ok = false;
   if (def.cat === "TURRIS") {
-    const pad = padTarget(tgt.x, tgt.y, def.id);
+    const strict = strictPlacing();
+    const pad = padTarget(tgt.x, tgt.y, def.id, strict);
     if (!pad) {
-      const dr = game.dissonance[Math.floor(tgt.y / TILE) * COLS + tileC(tgt.x)] > 0;
-      addText(p.x, p.y, dr ? "Dissonantia" : "Pas de dalle libre", "#fca5a5");
+      const why = strict ? buildProblem(tileC(tgt.x), Math.floor(tgt.y / TILE), def.id, true) : (game.dissonance[Math.floor(tgt.y / TILE) * COLS + tileC(tgt.x)] > 0 ? "Dissonantia" : "Pas de place libre");
+      addText(p.x, p.y, why || "Pas de place libre", "#fca5a5");
       sound.sfxDeny();
       return false;
     }
@@ -395,7 +419,7 @@ function castStratagem(p, card, def, tgt) {
     healCore(def.dmg);
     game.dissonance = {};
     game.players.forEach((q) => { if (!q.down) { q.hp = Math.min(q.maxHp, q.hp + 20); } });
-    game.beams.push({ kind: "ring", x: 60, y: 280, t: 0, life: 0.7, col: "#7dd3fc" });
+    reactorCenters().forEach((c) => game.beams.push({ kind: "ring", x: c.x, y: c.y, t: 0, life: 0.7, col: "#7dd3fc" }));
     sound.sfxHeal();
     addText(p.x, p.y, "LUSTRATIO", "#a7f3d0", true);
     return true;
@@ -468,7 +492,7 @@ function tryFuror(p) {
   if (game.locus.id === "arx_maxima") {
     game.enemies.forEach((e) => { if (!e.dead && !e.boss) e.stun = 3; });
     sound.sfxRiff();
-    addText(480, 200, "RIFF CÉLESTE : sbires étourdis", "#fde68a", true);
+    addText(cam.x, cam.y - 100, "RIFF CÉLESTE : sbires étourdis", "#fde68a", true);
   }
   return true;
 }
@@ -483,7 +507,7 @@ function useConsumable(p, slot) {
   if (it.id === "amphore_huile") { healCore(Math.round(game.coreMax * 0.3)); sound.sfxHeal(); }
   else if (it.id === "cartouche_ether") { addVis(3); sound.sfxVis(); addText(p.x, p.y, "+3 Vis", "#86efac"); }
   else if (it.id === "fiole_furor") { addFuror(50); sound.sfxVis(); addText(p.x, p.y, "+50 Furor", "#fde047"); }
-  else if (it.id === "bombe_meduse") { game.enemies.forEach((e) => { if (e.dead) return; if (e.boss) e.slow = 5; else e.frozen = 4; }); sound.sfxFreeze(); addText(480, 220, "PÉTRIFIÉS", "#cbd5e1", true); }
+  else if (it.id === "bombe_meduse") { game.enemies.forEach((e) => { if (e.dead) return; if (e.boss) e.slow = 5; else e.frozen = 4; }); sound.sfxFreeze(); addText(cam.x, cam.y - 90, "PÉTRIFIÉS", "#cbd5e1", true); }
   else if (it.id === "plume_phoenix") {
     const d = game.players.find((q) => q.down);
     if (!d) { addText(p.x, p.y, "Personne à relever", "#fca5a5"); sound.sfxDeny(); return false; }

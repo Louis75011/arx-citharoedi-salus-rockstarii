@@ -6,19 +6,22 @@
 const keysDown = new Set();
 const keysJustPressed = new Set();
 let prevPadButtons = [[], []];
-const NO_INPUT = { mx: 0, my: 0, fire: false, fireP: false, dashP: false, cardP: false, cycleP: false, cycleBP: false, furorP: false, item: 0, ax: 0, ay: 0, hasAim: false };
+const NO_INPUT = { mx: 0, my: 0, fire: false, fireP: false, dashP: false, cardP: false, cycleP: false, cycleBP: false, furorP: false, zoneP: false, item: 0, ax: 0, ay: 0, hasAim: false };
 
 window.addEventListener("keydown", (e) => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
   if (!keysDown.has(e.code)) keysJustPressed.add(e.code);
   keysDown.add(e.code);
   if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey) toggleFullscreen();
-  if (e.code.startsWith("Arrow") && game.state !== "playing" && game.state !== "paused" && !(window.Salle && window.Salle.isOpen())) {
+  if (e.code.startsWith("Arrow") && menuOpen() && !(window.Salle && window.Salle.isOpen())) {
     moveMenuFocus(e.code === "ArrowUp" || e.code === "ArrowLeft" ? -1 : 1);
   }
 });
 window.addEventListener("keyup", (e) => { keysDown.delete(e.code); });
 window.addEventListener("blur", () => { keysDown.clear(); });
+
+// A menu (title, setup, shop, camp, end) is on the screen: the arrows and the pads move its focus
+function menuOpen() { return !!document.querySelector(".overlay:not(.hidden)") && game.state !== "paused"; }
 
 function getConnectedGamepads() {
   if (!navigator.getGamepads) return [];
@@ -41,14 +44,15 @@ function pollInputs() {
   const solo = game.numPlayers === 1;
   const p1 = buildPlayerInput(1, solo, pads[0] || null, 0);
   const p2 = buildPlayerInput(2, false, pads[1] || null, 1);
-  if (game.state !== "playing" && game.state !== "paused" && pads[0]) handleMenuGamepadNav(pads[0]);
+  // every pad can drive the menus: the two players choose their hero, shop, and validate
+  if (menuOpen()) pads.forEach((pad, idx) => handleMenuGamepadNav(pad, idx));
   pads.forEach((pad, idx) => { prevPadButtons[idx] = pad.buttons.map((b) => b.pressed); });
   keysJustPressed.clear();
   return { list: [p1, p2] };
 }
 
 function buildPlayerInput(num, allowArrowsForP1, pad, padIdx) {
-  const i = { mx: 0, my: 0, fire: false, fireP: false, dashP: false, cardP: false, cycleP: false, cycleBP: false, furorP: false, item: 0, ax: 0, ay: 0, hasAim: false };
+  const i = { mx: 0, my: 0, fire: false, fireP: false, dashP: false, cardP: false, cycleP: false, cycleBP: false, furorP: false, zoneP: false, item: 0, ax: 0, ay: 0, hasAim: false };
   const down = (c) => keysDown.has(c);
   const just = (c) => keysJustPressed.has(c);
   if (num === 1) {
@@ -63,6 +67,7 @@ function buildPlayerInput(num, allowArrowsForP1, pad, padIdx) {
     i.cycleP = just("KeyV");
     i.cycleBP = just("KeyB");
     i.furorP = just("KeyX");
+    i.zoneP = just("KeyT");
     if (just("Digit1") || just("Numpad7")) i.item = 1;
     else if (just("Digit2") || just("Numpad8")) i.item = 2;
     else if (just("Digit3") || just("Numpad9")) i.item = 3;
@@ -77,6 +82,7 @@ function buildPlayerInput(num, allowArrowsForP1, pad, padIdx) {
     i.cardP = just("KeyJ") || just("Numpad1");
     i.cycleP = just("KeyI") || just("Numpad2");
     i.furorP = just("KeyU") || just("Numpad3");
+    i.zoneP = just("KeyO") || just("Numpad4");
   }
   if (pad) {
     const axX = pad.axes[0] || 0, axY = pad.axes[1] || 0;
@@ -100,40 +106,52 @@ function buildPlayerInput(num, allowArrowsForP1, pad, padIdx) {
     if (edge(5)) i.cycleP = true;
     if (edge(4)) i.cycleBP = true;
     if (edge(6)) i.item = -1;   // -1: first available item
+    if (edge(8, 11)) i.zoneP = true;   // Select or a click of the right stick: jump of the placing cursor
   }
   return i;
 }
 
 let lastMenuNavTime = 0;
-function handleMenuGamepadNav(pad) {
+// Moves the focus of the open menu, and validates (A) or goes back (B). Called for every connected pad.
+function handleMenuGamepadNav(pad, padIdx) {
   const now = performance.now();
-  if (now - lastMenuNavTime < 180) return;
+  const prev = prevPadButtons[padIdx] || [];
+  const bt = (n) => pad.buttons[n] && pad.buttons[n].pressed;
+  const edge = (n) => bt(n) && !prev[n];
   const visibleOverlay = document.querySelector(".overlay:not(.hidden)");
   if (!visibleOverlay) return;
   const focusables = Array.from(visibleOverlay.querySelectorAll("button:not(:disabled)"));
   if (!focusables.length) return;
+  if (edge(0)) {   // A validates, whatever the repeat delay
+    let idx = focusables.findIndex((el) => el.classList.contains("focused"));
+    if (idx === -1) idx = 0;
+    focusables[idx].click();
+    lastMenuNavTime = now;
+    return;
+  }
+  if (edge(1)) {   // B: the back button of the screen, when there is one
+    const back = visibleOverlay.querySelector("button[id$='-back']");
+    if (back && !back.disabled) { back.click(); lastMenuNavTime = now; }
+    return;
+  }
+  if (now - lastMenuNavTime < 180) return;
   let idx = focusables.findIndex((el) => el.classList.contains("focused"));
   if (idx === -1) idx = 0;
-  const bt = (n) => pad.buttons[n] && pad.buttons[n].pressed;
   const up = bt(12) || (pad.axes[1] || 0) < -0.5;
   const down = bt(13) || (pad.axes[1] || 0) > 0.5;
   const left = bt(14) || (pad.axes[0] || 0) < -0.5;
   const right = bt(15) || (pad.axes[0] || 0) > 0.5;
-  const confirm = bt(0) && !(prevPadButtons[0] && prevPadButtons[0][0]);
-  if (up || left) {
+  // on a hero selector (< name >), left and right change the hero instead of moving the focus
+  const row = focusables[idx].closest(".selector-row");
+  if (row && (left || right) && !up && !down) {
+    const b = row.querySelector(left ? "button[id$='-prev']" : "button[id$='-next']");
+    if (b && !b.disabled) { b.click(); lastMenuNavTime = now; return; }
+  }
+  if (up || left || down || right) {
     focusables[idx].classList.remove("focused");
-    idx = (idx - 1 + focusables.length) % focusables.length;
+    idx = (idx + (up || left ? -1 : 1) + focusables.length) % focusables.length;
     focusables[idx].classList.add("focused");
     focusables[idx].scrollIntoView({ block: "nearest" });
-    lastMenuNavTime = now;
-  } else if (down || right) {
-    focusables[idx].classList.remove("focused");
-    idx = (idx + 1) % focusables.length;
-    focusables[idx].classList.add("focused");
-    focusables[idx].scrollIntoView({ block: "nearest" });
-    lastMenuNavTime = now;
-  } else if (confirm) {
-    focusables[idx].click();
     lastMenuNavTime = now;
   }
 }

@@ -5,12 +5,13 @@ window.__bot = (function () {
   function step(C, frame, opts) {
     opts = opts || {};
     const g = C.game;
-    if (!pads) { pads = []; for (let r = 0; r < 7; r++) for (let c = 0; c < 12; c++) if (g.grid[r][c] === 1 || g.grid[r][c] === 4) pads.push({ c, r }); }
+    // build spots: the ground in front of the reactors, between them (the arenas are larger than the screen)
+    if (!pads) { pads = []; for (let r = C.world().REACTORS[0].r; r <= C.world().REACTORS[1].r; r++) for (let c = 2; c <= 7; c++) if (C.isBuildable(c, r)) pads.push({ c, r }); }
     const inputs = [];
     g.players.forEach((p, i) => {
       const inp = Object.assign({}, C.NO_INPUT);
       inp.fire = true;
-      const tx = 380 + i * 90, ty = 280 + Math.sin(frame / 90 + i * 2) * 170;
+      const mid = g.grid.length * 40, tx = 380 + i * 90, ty = mid + Math.sin(frame / 90 + i * 2) * Math.min(250, mid - 110);
       inp.mx = Math.abs(p.x - tx) > 14 ? Math.sign(tx - p.x) : 0;
       inp.my = Math.abs(p.y - ty) > 14 ? Math.sign(ty - p.y) : 0;
       if (frame % 150 === 0) inp.dashP = true;
@@ -22,7 +23,7 @@ window.__bot = (function () {
             const card = p.hand[k]; if (!card) continue;
             const def = C.CARDS[card.id];
             let x, y;
-            if (def.cat === 'TURRIS') { const pad = pads[padIdx++ % pads.length]; x = pad.c * 80 + 40; y = pad.r * 80 + 40; } else { x = 500; y = 280; }
+            if (def.cat === 'TURRIS') { const pad = pads[padIdx++ % pads.length]; x = pad.c * 80 + 40; y = pad.r * 80 + 40; } else { x = 500; y = g.grid.length * 40; }
             played = C.playCard(p, k, x, y);
           }
           if (!played) inp.fireP = true;
@@ -32,7 +33,7 @@ window.__bot = (function () {
           const card = p.hand[k]; if (!card) continue;
           const def = C.CARDS[card.id];
           let x, y;
-          if (def.cat === 'TURRIS') { const pad = pads[padIdx++ % pads.length]; x = pad.c * 80 + 40; y = pad.r * 80 + 40; } else { x = 600; y = 280; }
+          if (def.cat === 'TURRIS') { const pad = pads[padIdx++ % pads.length]; x = pad.c * 80 + 40; y = pad.r * 80 + 40; } else { x = 600; y = g.grid.length * 40; }
           if (C.playCard(p, k, x, y)) break;
         }
       }

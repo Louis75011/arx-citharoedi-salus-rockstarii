@@ -4,6 +4,8 @@
    ENGINE 2/2: players in action, turrets, allies, enemies, bosses, waves, battle flow
    ========================================================================= */
 const ENEMY_FALL = 50;      // damage of the lava pit
+const WALK_BOOST = 1.25;    // the arenas are twice as long as they were: the walkers run a little faster
+const BURN_TIME = 2.2;      // seconds a burning enemy keeps taking fire damage
 
 function liveEnemies() { return game.enemies.filter((e) => !e.dead); }
 function liveMinions() { return game.enemies.filter((e) => !e.dead && !e.boss); }
@@ -16,7 +18,7 @@ function spawnEnemy(type, x, y) {
   const f = 1.4 * (1 + (sc - 1) * 0.9) * (1 + Math.max(0, game.waveIdx) * (game.endless ? 0.16 : 0.12));
   const hp = d.hp * f * mul.hp;
   const e = {
-    type: type, boss: false, x: x, y: y, r: d.r, hp: hp, maxHp: hp, spd: d.spd * (1 + (sc - 1) * 0.1), dmg: d.dmg * 1.25 * (0.85 + 0.15 * sc) * mul.dmg,
+    type: type, boss: false, x: x, y: y, r: d.r, hp: hp, maxHp: hp, spd: d.spd * (1 + (sc - 1) * 0.1) * WALK_BOOST, dmg: d.dmg * 1.25 * (0.85 + 0.15 * sc) * mul.dmg,
     def: d, cd: rand(0, 0.5), kx: 0, ky: 0, flash: 0, anim: rand(0, 6), stun: 0, frozen: 0, slow: 0, lavaT: 0, side: Math.random() < 0.5 ? 1 : -1,
     dead: false, armor: d.armor || 0, tgtT: 0, tgt: null, deadT: 0, blockT: 0, fx: -1
   };
@@ -49,7 +51,7 @@ function hurtEnemy(e, d, o) {
   if (e.armor && !o.ap) dmg *= (1 - e.armor);
   e.hp -= dmg;
   e.flash = 0.1;
-  if (game.texts.length < 40) addText(e.x + rand(-6, 6), e.y - e.r, Math.round(dmg), o.crit ? "#fde047" : "#ffffff");
+  if (!o.quiet && game.texts.length < 40) addText(e.x + rand(-6, 6), e.y - e.r, Math.round(dmg), o.crit ? "#fde047" : "#ffffff");
   if (o.src && o.src.perks && o.src.perks.has("LIFESTEAL_CORE")) { game.lifesteal = (game.lifesteal || 0) + dmg * 0.25; if (game.lifesteal >= 1) { healCore(Math.floor(game.lifesteal)); game.lifesteal -= Math.floor(game.lifesteal); } }
   if (e.hp <= 0) killEnemy(e);
   return dmg;
@@ -139,6 +141,16 @@ function updateEnemy(e, dt) {
     if (Math.abs(e.kx) < 4 && Math.abs(e.ky) < 4) { e.kx = 0; e.ky = 0; }
   }
   e.y = clamp(e.y, 12, WORLD_H - 12);
+  if (e.burnT > 0) {
+    e.burnT -= dt; e.burnTick = (e.burnTick || 0) - dt;
+    if (e.burnTick <= 0) {
+      e.burnTick = 0.25;
+      hurtEnemy(e, e.burnDps * 0.25, { ap: true, quiet: true });
+      if (!e.dead) burst(e.x, e.y - e.r * 0.5, 1, 6, Math.random() < 0.5 ? "#fb923c" : "#fde047", 50);
+      e.burnShow = (e.burnShow || 0) + e.burnDps * 0.25;
+      if (e.burnShow >= 6 && game.texts.length < 40) { addText(e.x, e.y - e.r, Math.round(e.burnShow), "#fb923c"); e.burnShow = 0; }
+    }
+  }
   if (!e.boss && tileAtXY(e.x, e.y) === 3 && e.lavaT <= 0) {
     e.lavaT = 1.4;
     hurtEnemy(e, ENEMY_FALL, { ap: true });
@@ -201,14 +213,16 @@ function planMove(e) {
       if (i === 0 && alive.length) { const p = alive[Math.floor(Math.random() * alive.length)]; x = p.x + rand(-60, 60); y = p.y + rand(-50, 50); }
       else if (i === 1 && game.structs.length) { const s = game.structs[Math.floor(Math.random() * game.structs.length)]; x = s.x + rand(-30, 30); y = s.y + rand(-30, 30); }
       else if (i === 2) { const rc = reactorCenters()[Math.floor(Math.random() * 2)]; x = rc.x + rand(40, 110); y = rc.y + rand(-60, 60); }
-      else { x = rand(120, 760); y = rand(60, 500); }
-      specs.push({ type: "circle", x: clamp(x, 40, 920), y: clamp(y, 40, 520), r: 62, dmg: 30 * game.locus.scale * 0.8 + 10 });
+      else { const c0 = alive.length ? alive[Math.floor(Math.random() * alive.length)] : { x: WORLD_W / 2, y: WORLD_H / 2 }; x = c0.x + rand(-380, 380); y = c0.y + rand(-260, 260); }
+      specs.push({ type: "circle", x: clamp(x, 120, WORLD_W - 40), y: clamp(y, 40, WORLD_H - 40), r: 62, dmg: 30 * game.locus.scale * 0.8 + 10 });
     }
   } else if (move === "sweep") {
-    const r = 1 + Math.floor(Math.random() * 4);
+    const al = livePlayers(), pk = al.length ? al[Math.floor(Math.random() * al.length)] : null;
+    const r = clamp((pk ? Math.floor(pk.y / TILE) : 1 + Math.floor(Math.random() * (ROWS - 2))) + Math.floor(Math.random() * 3) - 1, 0, ROWS - 2);
     specs.push({ type: "band", y0: r * TILE, y1: (r + 2) * TILE, dmg: 40 + 6 * game.locusIdx });
   } else if (move === "rift") {
-    const c = 2 + Math.floor(Math.random() * 5);
+    const al = livePlayers(), pk = al.length ? al[Math.floor(Math.random() * al.length)] : null;
+    const c = clamp((pk ? tileC(pk.x) : Math.floor(COLS / 2)) + Math.floor(Math.random() * 5) - 2, 2, COLS - 2);
     specs.push({ type: "col", c: c, dmg: 24 + 4 * game.locusIdx });
   }
   e.plan = { move: move, specs: specs };
@@ -235,7 +249,7 @@ function bossAct(e) {
     const alive = livePlayers();
     const n = 3 + e.phase;
     for (let i = 0; i < n; i++) {
-      const tg = alive.length ? alive[i % alive.length] : { x: 60, y: 280 };
+      const tg = alive.length ? alive[i % alive.length] : { x: 60, y: WORLD_H / 2 };
       const a = Math.atan2(tg.y - e.y, tg.x - e.x) + (i - (n - 1) / 2) * 0.16;
       game.ebullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 215, vy: Math.sin(a) * 215, dmg: 16 * mul.dmg, r: 9, life: 5, col: "#f97316", big: true });
     }
@@ -243,14 +257,14 @@ function bossAct(e) {
   } else if (plan.move === "summon") {
     const n = 3 + e.phase;
     const typ = e.bid === "leviathan" ? "parasite" : e.bid === "imperator" ? (Math.random() < 0.5 ? "molosse" : "inquisitor") : "molosse";
-    for (let i = 0; i < n; i++) spawnEnemy(typ === "inquisitor" && i > 1 ? "molosse" : typ, e.x - 40 + rand(-30, 30), clamp(e.y + rand(-80, 80), 40, 520));
+    for (let i = 0; i < n; i++) spawnEnemy(typ === "inquisitor" && i > 1 ? "molosse" : typ, e.x - 40 + rand(-30, 30), clamp(e.y + rand(-80, 80), 40, WORLD_H - 40));
     burst(e.x, e.y, 20, 20, "#ef4444", 120);
     sound.sfxRoar();
     addText(e.x, e.y - e.r - 20, "INVOCATION", "#fca5a5", true);
   } else if (plan.move === "scramble") {
     game.scramble = 10;
     sound.sfxScramble();
-    addText(480, 150, "BROUILLAGE : COÛTS INVERSÉS", "#e9d5ff", true);
+    addText(cam.x, cam.y - 110, "BROUILLAGE : COÛTS INVERSÉS", "#e9d5ff", true);
   }
   e.moveT = def.gap * (e.phase === 2 ? 0.65 : e.phase === 1 ? 0.82 : 1) * (game.mode === "strategy" ? 1.7 : 1) + (plan.specs.length ? tele : 0);
   planMove(e);
@@ -269,13 +283,19 @@ function updateBoss(e, dt) {
   e.tyT -= dt;
   if (e.tyT <= 0) {
     e.tyT = rand(3, 5);
-    if (e.bid === "crux") e.ty = rand(90, 250);
-    else if (e.bid === "hillardum") e.ty = rand(310, 470);
-    else e.ty = rand(110, 450);
+    const H = WORLD_H;
+    if (e.bid === "crux") e.ty = rand(H * 0.16, H * 0.45);
+    else if (e.bid === "hillardum") e.ty = rand(H * 0.55, H * 0.84);
+    else e.ty = rand(H * 0.2, H * 0.8);
+    // the boss walks toward the heroes, but stays well east of them
+    const al = livePlayers();
+    const mx = al.length ? al.reduce((a, p) => a + p.x, 0) / al.length : WORLD_W / 2;
+    e.tx = clamp(mx + 430, WORLD_W * 0.45, e.baseX);
   }
   const sp = e.spd * (e.slow > 0 ? 0.5 : 1);
   const dy = e.ty - e.y;
   if (Math.abs(dy) > 3) e.y += Math.sign(dy) * Math.min(Math.abs(dy), sp * dt);
+  if (e.tx != null && Math.abs(e.tx - e.x) > 4) e.x += Math.sign(e.tx - e.x) * Math.min(Math.abs(e.tx - e.x), sp * 0.8 * dt);
   e.moveT -= dt * (e.slow > 0 ? 0.6 : 1);
   if (e.moveT <= 0) bossAct(e);
 }
@@ -296,14 +316,14 @@ function applyZoneHit(z) {
     const x0 = z.c * TILE;
     livePlayers().forEach((p) => { if (p.x > x0 && p.x < x0 + TILE) hurtPlayer(p, z.dmg); });
     for (let r = 0; r < ROWS; r++) { markDissonance(r, z.c); }
-    burst(x0 + 40, 280, 6, 30, "#c084fc", 150);
+    burst(x0 + 40, WORLD_H / 2, 6, 30, "#c084fc", 150);
     sound.sfxExplosion(false);
     shake(4);
   }
 }
 
 function markDissonance(r, c) {
-  if (!isPadTile(c, r)) return;
+  if (!isBuildable(c, r)) return;
   game.dissonance[r * COLS + c] = 14;
 }
 
@@ -314,11 +334,11 @@ function updateZones(dt) {
       z.t -= dt;
       if (z.t <= 0) {
         z.fired = true;
-        if (z.type === "band") { z.sweepX = WORLD_W + 40; sound.sfxRoar(); shake(6); }
+        if (z.type === "band") { z.sweepX = WORLD_W + 40; z.speed = Math.max(600, WORLD_W / 1.7); sound.sfxRoar(); shake(6); }
         else { applyZoneHit(z); game.zones.splice(i, 1); }
       }
     } else if (z.type === "band") {
-      z.sweepX -= 600 * dt;
+      z.sweepX -= (z.speed || 600) * dt;
       const x = z.sweepX;
       livePlayers().forEach((p) => { if (z.hit.indexOf(p) < 0 && p.y > z.y0 - 10 && p.y < z.y1 + 10 && Math.abs(p.x - x) < 30) { z.hit.push(p); hurtPlayer(p, z.dmg); } });
       game.structs.slice().forEach((s) => { if (z.hit.indexOf(s) < 0 && s.y > z.y0 && s.y < z.y1 && Math.abs(s.x - x) < 40) { z.hit.push(s); hurtStruct(s, z.dmg * 2.2); burst(s.x, s.y, 14, 12, "#fb923c", 120); } });
@@ -427,6 +447,7 @@ function updatePlayer(p, inp, dt) {
     moveBody(p, mx * sp * dt, my * sp * dt, false);
   }
   p.x = clamp(p.x, 14, WORLD_W - 14); p.y = clamp(p.y, 14, WORLD_H - 14);
+  tetherHeroes(p);
   // terrain damage
   const t = tileAtXY(p.x, p.y);
   if ((t === 3 || t === 5) && !playerHas(p, "LAVA_IMMUNE") && p.dash <= 0) {
@@ -469,11 +490,58 @@ function fireTurret(s, mul) {
   sound.sfxTurret(!!big);
 }
 
+// The flamethrower: a cone of fire in front of the tower, ticking ten times a second, and a burn on everything it touches
+const FLAME_HALF = 0.5;     // half angle of the cone, in radians
+function flameHits(s) {
+  const out = [];
+  game.enemies.forEach((e) => {
+    if (e.dead || e.x > WORLD_W + 10) return;
+    const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy);
+    if (d > s.range + e.r) return;
+    if (d > e.r + 8) {
+      let da = Math.atan2(dy, dx) - s.ang;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(da) > FLAME_HALF + Math.atan2(e.r, d)) return;
+    }
+    out.push(e);
+  });
+  return out;
+}
+
+function updateFlame(s, dt) {
+  s.scanT -= dt;
+  if (s.scanT <= 0) { s.scanT = 0.12; s.tgt = turretTarget(s); }
+  if (s.tgt && s.tgt.dead) s.tgt = null;
+  const wasOn = s.fireOn;
+  s.fireOn = !!s.tgt && !game.won;
+  if (!s.fireOn) { s.tickT = 0; return; }
+  const want = Math.atan2(s.tgt.y - s.y, s.tgt.x - s.x);
+  let da = want - s.ang; da = Math.atan2(Math.sin(da), Math.cos(da));
+  s.ang += da * Math.min(1, dt * 10);
+  if (!wasOn) s.tickT = 0;
+  s.tickT -= dt * s.boost;
+  if (s.tickT <= 0) {
+    s.tickT = 0.1;
+    const dmg = s.dmg * 0.1 * (s.atrophia ? 0.85 : 1) * (s.organic ? 1.3 : 1);
+    flameHits(s).forEach((e) => {
+      hurtEnemy(e, dmg, { quiet: true });
+      e.burnT = BURN_TIME; e.burnDps = Math.max(e.burnDps || 0, s.dmg * 0.3 * (s.organic ? 1.3 : 1));
+    });
+    for (let i = 0; i < 3; i++) {
+      const a = s.ang + rand(-FLAME_HALF * 0.6, FLAME_HALF * 0.6), d = rand(24, s.range);
+      game.parts.push({ x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d, z: 16 + rand(0, 14), vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, vz: rand(10, 60), t: 0, life: rand(0.25, 0.5), size: rand(3, 6), col: ["#fde047", "#fb923c", "#ef4444"][Math.floor(Math.random() * 3)] });
+    }
+    s.flameSnd = (s.flameSnd || 0) - 0.1;
+    if (s.flameSnd <= 0) { s.flameSnd = 0.28; sound.sfxFlame(); }
+  }
+}
+
 function updateStruct(s, dt) {
   s.anim += dt;
   if (s.flash > 0) s.flash -= dt;
   if (s.rise > 0) s.rise -= dt;
-  if (s.def.shots) {
+  if (s.def.flame) updateFlame(s, dt);
+  else if (s.def.shots) {
     s.cd -= dt * s.boost;
     if (s.cd <= 0 && !s.shotQ.length) {
       s.tgt = turretTarget(s);
@@ -628,6 +696,22 @@ function waveSpec(i) {
   return { n: n, mix: mix, span: 16 + Math.min(10, k) };
 }
 
+// An enemy comes in through one of the doors of the arena (the molosses like the side doors)
+function pickGate(type) {
+  const side = GATES.filter((g) => g.side !== "E");
+  const pool = type === "molosse" && side.length && Math.random() < 0.5 ? side : GATES;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function spawnAtGate(type, gate) {
+  const g = gate || pickGate(type);
+  let x, y;
+  if (g.side === "E") { x = WORLD_W + 30 + rand(0, 30); y = clamp(g.y + rand(-36, 36), 30, WORLD_H - 30); }
+  else { x = g.x + rand(-24, 24); y = g.y; }
+  g.flash = 0.8;
+  return spawnEnemy(type, x, y);
+}
+
 function startWave(i) {
   const w = waveSpec(i);
   game.waveIdx = i;
@@ -646,8 +730,8 @@ function startBoss() {
   const mul = diffMul();
   const total = game.locus.bossHp * mul.hp;
   ids.forEach((id, i) => {
-    const y = ids.length === 1 ? 280 : (i === 0 ? 170 : 390);
-    spawnBoss(id, 830, y, total / ids.length * (ids.length === 2 ? 1.1 : 1));
+    const y = ids.length === 1 ? WORLD_H / 2 : (i === 0 ? WORLD_H * 0.32 : WORLD_H * 0.68);
+    spawnBoss(id, WORLD_W - 220, y, total / ids.length * (ids.length === 2 ? 1.1 : 1));
   });
   game.banner = { txt: ids.length === 2 ? "DEUX INQUISITEURS" : BOSSES[ids[0]].name, t: 0, life: 2.8, sub: "Les boss exigent des armes perforantes : arbalète, Fulmen Citharae, Pyro-Tormentum" };
   sound.sfxRoar();
@@ -659,14 +743,13 @@ function updateWaves(dt) {
   game.waveTimer += dt;
   while (game.spawnQ.length && game.spawnQ[0].t <= game.waveTimer) {
     const q = game.spawnQ.shift();
-    const y = q.type === "molosse" && Math.random() < 0.4 ? (Math.random() < 0.5 ? rand(30, 90) : rand(470, 530)) : rand(40, 520);
-    spawnEnemy(q.type, WORLD_W + 30 + rand(0, 30), y);
+    spawnAtGate(q.type);
   }
   if (game.spawnQ.length) return;
   const alive = liveMinions().length;
   const total = game.endless ? 999 : game.locus.waves.length;
   if (game.bossStarted) return;
-  if (alive <= 2 || game.waveTimer > game.waveSpan + 26) {
+  if (alive <= 2 || game.waveTimer > game.waveSpan + 40) {
     game.waveWait = (game.waveWait == null ? 2.2 : game.waveWait) - dt;
     if (game.waveWait <= 0) {
       game.waveWait = null;
@@ -674,7 +757,7 @@ function updateWaves(dt) {
       if (game.endless) {
         const bonus = 6 + game.waveIdx * 2;
         game.gold += bonus;
-        addText(480, 200, "Vague franchie : +" + bonus + " denarii", "#fde68a", true);
+        addText(cam.x, cam.y - 80, "Vague franchie : +" + bonus + " denarii", "#fde68a", true);
         startWave(game.waveIdx + 1);
       } else if (game.waveIdx + 1 < total) startWave(game.waveIdx + 1);
       else startBoss();
@@ -683,12 +766,6 @@ function updateWaves(dt) {
 }
 
 /* ---------------------------------------------------------------- strategy mode phases */
-function moveCursor(p, mx, my) {
-  p.cur.c = clamp(p.cur.c + mx, 0, COLS - 1);
-  p.cur.r = clamp(p.cur.r + my, 0, ROWS - 1);
-  sound.sfxClick();
-}
-
 function startOrdo() {
   game.phase = "ordo";
   game.turn++;
@@ -717,9 +794,8 @@ function updateOrdo(dt, inputs) {
     const inp = inputs[i] || NO_INPUT;
     if (p.down) return;
     if (p.rampage > 0) p.rampage = Math.max(0, p.rampage - dt);
-    const dir = inp.mx || inp.my ? inp.mx + "," + inp.my : "";
-    if (dir !== p.curKey) { p.curKey = dir; p.curT = 0; if (dir) moveCursor(p, inp.mx, inp.my); }
-    else if (dir) { p.curT += dt; if (p.curT > 0.22) { p.curT = 0.12; moveCursor(p, inp.mx, inp.my); } }
+    updateCursor(p, inp, dt);
+    if (inp.cursorTo) { p.cur.c = clamp(inp.cursorTo.c, 0, COLS - 1); p.cur.r = clamp(inp.cursorTo.r, 0, ROWS - 1); }
     if (inp.cycleP && p.hand.length) { p.sel = (p.sel + 1) % p.hand.length; sound.sfxCardSelect(); }
     if (inp.cycleBP && p.hand.length) { p.sel = (p.sel - 1 + p.hand.length) % p.hand.length; sound.sfxCardSelect(); }
     const c = centerOf(p.cur.c, p.cur.r);
@@ -742,6 +818,7 @@ function updateOrdo(dt, inputs) {
 function startBattle(opts) {
   const locus = LOCI[opts.locusIdx];
   const mul = diffMul();
+  setWorld(locus);
   Object.assign(game, {
     state: "playing", mode: opts.mode, numPlayers: opts.numPlayers, locusIdx: opts.locusIdx, locus: locus, endless: !!opts.endless,
     enemies: [], bullets: [], ebullets: [], structs: [], structMap: new Array(COLS * ROWS).fill(null), allies: [], pickups: [], parts: [], texts: [], zones: [], beams: [],
@@ -756,6 +833,7 @@ function startBattle(opts) {
   game.players.forEach((p) => { fillHand(p, opts.mode === "strategy" ? HAND_STRATEGY : HAND_ACTION); });
   game.banner = { txt: locus.name.toUpperCase(), t: 0, life: 2.6, sub: opts.mode === "strategy" ? "Mode Stratégie : le temps ne passe que pendant l'assaut" : locus.sub };
   computeOrganic();
+  updateCamera(0, true);
   if (opts.mode === "bastion") bastionStart();
 }
 
@@ -782,7 +860,9 @@ function endBattle(won) {
   game.players.forEach((p) => { const ups = grantXp(p.id, xp); levels.push({ name: p.hero.name, level: saveData.heroes[p.id].level, ups: ups }); });
   saveData.denarii += game.gold + bonus;
   let unlocked = null;
+  let newFlame = false;
   if (won && !game.endless) {
+    if (!saveData.unlocks.flammes) { saveData.unlocks.flammes = true; newFlame = true; }
     if (game.locusIdx + 1 >= saveData.unlocked && game.locusIdx + 1 < LOCI.length) { saveData.unlocked = game.locusIdx + 2; unlocked = LOCI[game.locusIdx + 1].name; }
     saveData.locus = Math.min(LOCI.length - 1, game.locusIdx + 1);
     if (game.locusIdx === LOCI.length - 1) { saveData.completed++; if (window.Salle) window.Salle.add("campaigns"); }
@@ -790,7 +870,7 @@ function endBattle(won) {
   }
   if (game.endless && window.Salle) window.Salle.best("endless_wave", game.waveIdx + 1, "max");
   persistSave();
-  game.lastResult = { won: won, denarii: game.gold + bonus, coins: game.gold, bonus: bonus, xp: xp, levels: levels, kills: game.kills, synergies: game.synergies, unlocked: unlocked, final: won && !game.endless && game.locusIdx === LOCI.length - 1, wave: game.waveIdx + 1, time: game.battleTime };
+  game.lastResult = { won: won, denarii: game.gold + bonus, coins: game.gold, bonus: bonus, xp: xp, levels: levels, kills: game.kills, synergies: game.synergies, unlocked: unlocked, final: won && !game.endless && game.locusIdx === LOCI.length - 1, wave: game.waveIdx + 1, time: game.battleTime, newFlame: newFlame };
   if (won) sound.sfxVictory(); else sound.sfxDefeat();
   if (typeof showBattleEnd === "function") setTimeout(showBattleEnd, won ? 1400 : 900);
 }
@@ -837,6 +917,7 @@ function simulate(dt, inputs) {
 function updateGame(dt, inputs) {
   if (game.state !== "playing") return;
   game.battleTime += dt;
+  updateCamera(dt, false);
   if (game.mode === "strategy" && game.phase === "ordo") { updateOrdo(dt, inputs); checkEnd(); return; }
   if (game.mode === "bastion" && game.phase === "prep") { updatePrep(dt, inputs); checkEnd(); return; }
   if (game.mode === "bastion" && game.phase === "shop") return;

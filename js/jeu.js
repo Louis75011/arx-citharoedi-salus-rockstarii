@@ -62,7 +62,7 @@ function guideSteps(screen) {
   if (where === "partie") {
     return [
       { title: "Courir et tirer", text: "ZQSD ou les flèches pour courir. Le héros vise tout seul l'ennemi le plus proche : maintenez E (ou Espace) pour tirer. Maj esquive, avec un court instant d'invulnérabilité.", at: "#stage" },
-      { title: "Cartes et Vis Organica", text: "La Vis (cellules vertes) se régénère. C joue la carte choisie devant vous, V passe à la suivante. Tourelles et remparts se posent sur les dalles blanches ; la même carte sur une tourelle la fait monter de rang." },
+      { title: "Cartes et Vis Organica", text: "La Vis (cellules vertes) se régénère. C joue la carte choisie devant vous, V passe à la suivante. Tourelles et remparts se posent sur le sol libre devant vous ; la même carte sur une tourelle la fait monter de rang." },
       { title: "Organe Complet", text: "Une tourelle entourée d'un rempart (FRONT) et d'un pylône (SUPPORT) forme un Organe Complet : +30 % de dégâts et du Furor. Isolée, elle s'atrophie." },
       { title: "Furor et boss", text: "La jauge se remplit en combattant. X déclenche le RAMPAGE : tirs doublés, invulnérabilité aux petits coups. Les boss annoncent leurs attaques : fuyez les zones rouges. Les armes perforantes brisent leur armure." }
     ];
@@ -71,11 +71,15 @@ function guideSteps(screen) {
     { title: "La Campagne", text: "Le mode principal mêle stratégie et action : une préparation à temps suspendu (boutique, murs, sentinelles, gelées), puis des vagues en temps réel. Un ou deux héros, même écran.", at: "#screen-title .btn-grid" },
     { title: "Modes bonus", text: "Le menu Modes bonus garde les modes séparés : Action (tout en temps réel, avec des cartes), Stratégie (le temps s'arrête pour jouer ses cartes) et l'Assaut sans fin.", at: '[data-action="bonus"]' },
     { title: "Le Castrum", text: "Entre deux batailles : répartissez les points des héros, équipez-les, forgez le deck et préparez la réserve d'objets.", at: '[data-action="camp"]' },
-    { title: "Quatre arènes et un boss final", text: "Forges de Vulcanus, Basilique de l'Écho, Cloaque Technocratique, Scène de l'Arx Maxima : chacune ouvre la suivante. La cinquième est le Sanctum, où attend la Massa Informis." },
+    { title: "Quatre arènes et un boss final", text: "Forges de Vulcanus, Basilique de l'Écho, Cloaque Technocratique, Scène de l'Arx Maxima : chacune ouvre la suivante. La cinquième est le Sanctum, où attend la Massa Informis. Les arènes sont plus grandes que l'écran : la caméra suit les héros et le petit radar en haut à droite montre les ennemis, les réacteurs et les portes d'où ils entrent." },
+    { title: "Poser partout", text: "Pendant la préparation, murs, sentinelles, pylônes, canons et lance-flammes se posent sur tout le sol libre, sauf sur un mur, la lave, l'acide, les réacteurs, près d'une porte ou sous un ennemi. Une case rouge explique le refus. Le lance-flammes se gagne en libérant une première arène." },
     { title: "Réglages", text: "Visée automatique ou manuelle, tir ami, durée de la préparation, écran d'ouverture : tout est dans Réglages de partie.", at: '[data-action="opts"]' },
     { title: "Pause et réglages", text: "Échap (ou Start) ouvre le menu : volumes, difficulté à trois niveaux, plein écran, retour à la salle de jeux." }
   ];
 }
+
+// Opening screens: the item of the pause menu that turns them on or off (the intro itself plays once, at launch)
+window.SalleIntro = { enabled: () => !!saveData.opts.intro, set: (v) => { saveData.opts.intro = !!v; persistSave(); } };
 
 window.Salle.init({
   id: "arx-citharoedi-salus-rockstarii",
@@ -84,6 +88,7 @@ window.Salle.init({
   onVolume: ({ music, sfx }) => { volume.music = music; volume.sfx = sfx; },
   difficulty: true,
   onDifficulty: () => { updateHud(); },
+  toggles: [{ label: "Radar", get: () => !!saveData.opts.radar, set: (v) => { saveData.opts.radar = !!v; persistSave(); } }],
   controls: [
     ["Déplacement", "ZQSD, WASD ou flèches (solo)", "Stick gauche ou croix"],
     ["Tir (visée automatique, ou manuelle dans les réglages)", "E, G, Espace ou clic de souris (la souris vise)", "X ou gâchette droite (stick droit : viser)"],
@@ -93,7 +98,8 @@ window.Salle.init({
     ["Furor (RAMPAGE)", "X", "Y"],
     ["Objets de la réserve", "1, 2, 3", "Gâchette gauche"],
     ["Joueur 2", "Flèches, K, J, I, L, U", "Seconde manette"],
-    ["Préparation et mode Stratégie : curseur, prêt", "Déplacement, TIR = prêt, ESQ. reprend un objet", ""],
+    ["Préparation et mode Stratégie : curseur (reste appuyé : il accélère), prêt", "Déplacement, TIR = prêt, ESQ. reprend un objet", "Croix ou stick, X = prêt, B reprend"],
+    ["Préparation : saut de zone (héros, réacteurs, portes, centre)", "T (joueur 1), O (joueur 2)", "Select ou clic du stick droit"],
     ["Plein écran", "F", ""],
     ["Sur téléphone ou tablette", "Croix glissante, boutons TIR, CARTE, SUIV., ESQ., FUROR ; toucher une carte ou un objet", ""],
     ["Pause", "Échap", "Start"]
@@ -163,7 +169,7 @@ function viewPoint(e) {
 canvas.addEventListener("pointermove", (e) => {
   if (e.pointerType !== "mouse" || game.state !== "playing") return;
   const v = viewPoint(e);
-  if (v.y < BOT) { const w = unproject(v.x, v.y); mouseAim.wx = w.x; mouseAim.wy = w.y; mouseAim.t = performance.now(); }
+  if (v.y < BOT && !radarPoint(v.x, v.y)) { mouseAim.sx = v.x; mouseAim.sy = v.y; const w = unproject(v.x, v.y); mouseAim.wx = w.x; mouseAim.wy = w.y; mouseAim.t = performance.now(); }
 });
 window.addEventListener("pointerup", () => { mouseAim.down = false; });
 canvas.addEventListener("pointerleave", () => { mouseAim.down = false; });
@@ -171,21 +177,25 @@ canvas.addEventListener("pointerdown", (e) => {
   if (game.state !== "playing") return;
   const v = viewPoint(e), x = v.x, y = v.y;
   const p1 = game.players[0];
+  // the radar: during the preparation a tap sends the cursor there
+  const rp = radarPoint(x, y);
+  if (rp && game.mode === "bastion" && game.phase === "prep" && p1 && !p1.down) { p1.cur.c = clamp(tileC(rp.x), 0, COLS - 1); p1.cur.r = clamp(Math.floor(rp.y / TILE), 0, ROWS - 1); sound.sfxClick(); return; }
+  if (rp) return;
   if (game.mode === "bastion") {
     // the arena: during the preparation a tap moves the cursor (a second tap on the same tile places), the mouse fires in a wave
     if (y > 66 && y < BOT) {
       if (game.phase === "prep") {
         const w = unproject(x, y), c = clamp(tileC(w.x), 0, COLS - 1), r = clamp(Math.floor(w.y / TILE), 0, ROWS - 1);
         if (p1 && !p1.down) {
-          if (p1.cur.c === c && p1.cur.r === r) { const ct = centerOf(c, r); placeKit(p1, KIT_IDS[p1.kitSel || 0], ct.x, ct.y); }
+          if (p1.cur.c === c && p1.cur.r === r) { const ct = centerOf(c, r); placeKit(p1, kitIdOf(p1), ct.x, ct.y); }
           else { p1.cur.c = c; p1.cur.r = r; sound.sfxClick(); }
         }
-      } else if (e.pointerType === "mouse") { mouseAim.down = true; const w = unproject(x, y); mouseAim.wx = w.x; mouseAim.wy = w.y; mouseAim.t = performance.now(); }
+      } else if (e.pointerType === "mouse") { mouseAim.down = true; mouseAim.sx = x; mouseAim.sy = y; const w = unproject(x, y); mouseAim.wx = w.x; mouseAim.wy = w.y; mouseAim.t = performance.now(); }
       return;
     }
     game.players.forEach((p, idx) => {
       const px = idx === 0 ? 6 : 486;
-      KIT_IDS.forEach((id, i) => {
+      kitList().forEach((id, i) => {
         const k = kitSlotRect(px, i);
         if (x >= k.x && x <= k.x + k.w && y >= k.y - 8 && y <= k.y + k.h) {
           if ((p.kitSel || 0) === i) { const t = game.phase === "prep" ? centerOf(p.cur.c, p.cur.r) : aimPoint(p); placeKit(p, id, t.x, t.y); }
@@ -220,6 +230,6 @@ startIntro();
 // Hook for the automated checks (outils/*.mjs)
 window.__citharoedi = {
   game, saveData: () => saveData, LOCI, CARDS, ENEMIES, BOSSES, HEROES, fps, NO_INPUT,
-  startBattle, beginBattle, updateGame, KIT, KIT_IDS, spendPurse, purseTotal, placeKit, closeShop, endPrep, beginPrep, bastionStart, kitOf, unproject, mouseAim, playCard, tryFuror, useConsumable, spawnEnemy, spawnBoss, placeStruct, computeOrganic, hurtEnemy, killEnemy,
+  startBattle, beginBattle, updateGame, KIT, KIT_IDS, kitList, kitIdOf, cam, world: () => ({ COLS, ROWS, WORLD_W, WORLD_H, GATES, REACTORS }), proj: (x, y, z) => { P(x, y, z); return { x: _x, y: _y, k: _k }; }, inPlacing, zoneTargets, TETHER_X, TETHER_Y, setWorld, updateCamera, updateCursor, jumpZone, buildProblem, isBuildable, radarRect, radarPoint, spawnAtGate, hasUnlock, updateFlame, flameHits, spendPurse, purseTotal, placeKit, closeShop, endPrep, beginPrep, bastionStart, kitOf, unproject, mouseAim, playCard, tryFuror, useConsumable, spawnEnemy, spawnBoss, placeStruct, computeOrganic, hurtEnemy, killEnemy,
   heroStats, endBattle, showOverlay, openCamp, launch, tileAtXY, padTarget, aimPoint, startResol, startOrdo, liveMinions, grantXp, moveBody, buildGrid, renderGame
 };

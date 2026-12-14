@@ -101,6 +101,8 @@ class SoundEngine {
   sfxDash() { this.noise(0.16, 0.12, 700, "bandpass", 0, 0.8); this.tone(240, 0.14, "sine", 0.05, 540); }
   sfxJet() { this.noise(0.3, 0.12, 1200, "bandpass"); this.tone(150, 0.3, "sawtooth", 0.06, 420); }
   sfxTelegraph() { this.tone(300, 0.12, "square", 0.05, 460); }
+  // flamethrower: a short whoosh of filtered noise, called about every 0.3 s while the tower burns
+  sfxFlame() { this.noise(0.34, 0.07, 1400, "bandpass", 0, 0.7); this.noise(0.3, 0.05, 260, "lowpass"); }
   sfxFireball() { this.noise(0.25, 0.14, 700, "bandpass"); this.tone(140, 0.25, "sawtooth", 0.07, 70); }
   sfxLava() { this.noise(0.3, 0.18, 400, "lowpass"); this.tone(90, 0.3, "square", 0.08, 40); }
   sfxRoar() { this.tone(80, 1.0, "sawtooth", 0.28, 40); this.noise(0.9, 0.28, 300, "lowpass"); }

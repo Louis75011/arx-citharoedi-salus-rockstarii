@@ -2,16 +2,20 @@
 
 /* =========================================================================
    DATA: heroes, cards, equipment, consumables, arenas (loci), enemies, bosses
-   Real-time top-down arena (12 x 7 tiles of 80 units) seen in perspective.
+   Real-time top-down arena seen in perspective. Each arena has its own size (20 to 24 tiles of 80 units
+   wide, 12 to 14 deep): larger than the screen, a camera follows the heroes (see camera.js).
    ========================================================================= */
 const SAVE_KEY = "arx_citharoedi_save_v1";
 const VIEW_W = 960, VIEW_H = 544, STEP = 1 / 60;
-const WORLD_W = 960, WORLD_H = 560, TILE = 80, COLS = 12, ROWS = 7;
+const TILE = 80;
+// The size of the current arena, set by setWorld() when a battle (or the title scene) starts
+let WORLD_W = 960, WORLD_H = 560, COLS = 12, ROWS = 7;
 const MAX_LEVEL = 20;
 const VIS_MAX = 10;
 const HAND_ACTION = 4, HAND_STRATEGY = 5;
 const RESOL_TIME = 9;          // seconds of assault per turn in strategy mode
-const REACTORS = [{ c: 0, r: 1 }, { c: 0, r: 5 }];
+let REACTORS = [{ c: 0, r: 1 }, { c: 0, r: 5 }];
+let GATES = [];                // enemy doors: { side: "E" | "N" | "S", c, r, x, y, name, flash }
 
 const STAT_KEYS = ["maxHp", "atk", "def", "tech", "spd", "syn", "crit"];
 const STAT_LABEL = { maxHp: "Vitalitas (PV)", atk: "Vis Bellica (ATK)", def: "Lorica (DEF)", tech: "Ingenium (TECH)", spd: "Celeritas (CAD)", syn: "Harmonia (SYN)", crit: "Fortuna (CRIT)" };
@@ -52,7 +56,7 @@ const HEROES = {
 
 /* ---------------------------------------------------------------- cards */
 // cat: TURRIS (structures), MILES (allied soldier), STRATAGEMA (instant order), HEROICA (hero technique)
-const CARD_IDS = ["ballista_gemina", "vallum_ferratum", "amplificator", "pyro_tormentum", "custos_legionis", "repulsio", "refectio", "surcharge", "motus_jetpack", "salve_laser"];
+const CARD_IDS = ["ballista_gemina", "vallum_ferratum", "amplificator", "pyro_tormentum", "flammifera", "custos_legionis", "repulsio", "refectio", "surcharge", "motus_jetpack", "salve_laser"];
 const CARDS = {
   ballista_gemina: { id: "ballista_gemina", name: "Ballista Gemina", cat: "TURRIS", tag: "ARTILLERY", cost: 2, dmg: 20, hp: 70, shots: 2, rate: 1.0, range: 400, price: 50,
     desc: "Tourelle à double canon. La poser sur une identique la fait monter de rang (I à III)." },
@@ -62,6 +66,9 @@ const CARDS = {
     desc: "Pylône harmonique : accélère les tourelles voisines de 25 % et nourrit le Furor." },
   pyro_tormentum: { id: "pyro_tormentum", name: "Pyro-Tormentum", cat: "TURRIS", tag: "ARTILLERY", cost: 3, dmg: 34, hp: 80, shots: 1, rate: 1.7, range: 430, splash: 76, price: 70,
     desc: "Canon à plasma lourd : dégâts de zone autour de la cible." },
+  // Flamethrower: not a bullet but a cone of fire (dmg = damage per second to everything in the cone), plus a burn that keeps hurting. Unlocked by freeing an arena.
+  flammifera: { id: "flammifera", name: "Flammifera Turris", cat: "TURRIS", tag: "ARTILLERY", cost: 3, dmg: 46, hp: 90, shots: 0, rate: 0, range: 190, flame: true, price: 80, unlock: "flammes",
+    desc: "Tour lance-flammes : jet en cône à courte portée, brûle les ennemis (dégâts sur la durée). Entourée d'un rempart et d'un pylône, elle forme un Organe Complet. À débloquer en libérant une arène." },
   custos_legionis: { id: "custos_legionis", name: "Custos Legionis", cat: "MILES", tag: "FRONT", cost: 1, dmg: 17, hp: 60, shots: 0, rate: 0.75, range: 0, price: 35,
     desc: "Légionnaire mobile : charge l'ennemi le plus proche, frappe au corps à corps, ramasse le butin (25 s)." },
   repulsio: { id: "repulsio", name: "Repulsio Gravitatis", cat: "STRATAGEMA", cost: 1, dmg: 16, price: 40,
@@ -182,6 +189,60 @@ LOCI.forEach((l) => {
   l.bossHp = Math.round(l.bossHp * 1.5);
 });
 
+/* ---------------------------------------------------------------- arena layouts (in tiles) */
+// cols x rows: 20 x 12 to 24 x 14, between 1.7 and 2 times the old 12 x 7 arena in each direction.
+// walls: [col, row, width, height] blocks; lava, acid: pits; gold: golden echo slabs; gates: enemy doors on the east (E), north (N) or south (S) edge,
+// f = position along that edge from 0 to 1. The two reactors stand on the west edge (see setWorld).
+const ARENA_LAYOUT = {
+  vulcanus: {
+    cols: 20, rows: 12, pressure: 1,
+    walls: [[5, 5, 3, 2], [11, 3, 1, 2], [11, 8, 1, 2], [14, 5, 1, 2], [9, 9, 2, 1]],
+    lava: [[7, 0, 4, 2], [12, 10, 3, 2]], acid: [], gold: [],
+    gates: [{ side: "E", f: 0.22 }, { side: "E", f: 0.78 }, { side: "N", f: 0.8 }]
+  },
+  basilica: {
+    cols: 22, rows: 12, pressure: 1,
+    walls: [[6, 2, 1, 1], [6, 9, 1, 1], [10, 2, 1, 1], [10, 9, 1, 1], [14, 2, 1, 1], [14, 9, 1, 1], [18, 2, 1, 1], [18, 9, 1, 1], [9, 5, 1, 2], [13, 5, 1, 2]],
+    lava: [], acid: [], gold: [[4, 4], [4, 7], [8, 3], [8, 8], [12, 5], [12, 6], [16, 3], [16, 8]],
+    gates: [{ side: "E", f: 0.15 }, { side: "E", f: 0.5 }, { side: "E", f: 0.85 }]
+  },
+  cloaca: {
+    cols: 22, rows: 13, pressure: 1,
+    walls: [[4, 6, 2, 1], [11, 5, 1, 3], [15, 2, 2, 1], [15, 10, 2, 1], [18, 6, 1, 1]],
+    lava: [], acid: [[8, 0, 6, 2], [8, 11, 6, 2]], gold: [],
+    gates: [{ side: "E", f: 0.25 }, { side: "E", f: 0.75 }, { side: "N", f: 0.9 }, { side: "S", f: 0.9 }]
+  },
+  arx_maxima: {
+    cols: 24, rows: 13, pressure: 1,
+    walls: [[6, 5, 1, 3], [12, 3, 2, 1], [12, 9, 2, 1], [17, 6, 1, 1], [20, 3, 1, 1], [20, 9, 1, 1]],
+    lava: [[9, 0, 6, 2]], acid: [], gold: [[8, 6], [11, 4], [11, 8], [15, 6], [18, 4], [18, 8]],
+    gates: [{ side: "E", f: 0.15 }, { side: "E", f: 0.5 }, { side: "E", f: 0.85 }, { side: "N", f: 0.75 }, { side: "S", f: 0.75 }]
+  },
+  sanctum: {
+    cols: 24, rows: 14, pressure: 1,
+    walls: [[6, 6, 1, 2], [10, 3, 2, 1], [10, 10, 2, 1], [14, 6, 1, 2], [18, 6, 1, 2], [21, 3, 1, 1], [21, 10, 1, 1]],
+    lava: [[9, 0, 6, 2]], acid: [], gold: [[8, 4], [8, 9], [11, 6], [12, 7], [15, 5], [15, 8], [18, 4], [18, 9]],
+    gates: [{ side: "E", f: 0.15 }, { side: "E", f: 0.5 }, { side: "E", f: 0.85 }, { side: "N", f: 0.8 }, { side: "S", f: 0.8 }]
+  }
+};
+LOCI.forEach((l) => Object.assign(l, ARENA_LAYOUT[l.id]));
+
+// Sets the global size of the world, the reactors and the enemy doors for an arena
+function setWorld(locus) {
+  COLS = locus.cols; ROWS = locus.rows; WORLD_W = COLS * TILE; WORLD_H = ROWS * TILE;
+  const rA = Math.round(ROWS * 0.27);
+  REACTORS = [{ c: 0, r: rA }, { c: 0, r: ROWS - 1 - rA }];
+  let nE = 0;
+  GATES = locus.gates.map((g) => {
+    let c, r, x, y, name;
+    if (g.side === "E") { c = COLS - 1; r = Math.round(g.f * (ROWS - 1)); x = WORLD_W - TILE / 2; y = r * TILE + TILE / 2; name = "Porte est " + ++nE; }
+    else if (g.side === "N") { c = Math.round(g.f * (COLS - 1)); r = 0; x = c * TILE + TILE / 2; y = TILE / 2; name = "Porte nord"; }
+    else { c = Math.round(g.f * (COLS - 1)); r = ROWS - 1; x = c * TILE + TILE / 2; y = WORLD_H - TILE / 2; name = "Porte sud"; }
+    return { side: g.side, c: c, r: r, x: x, y: y, name: name, flash: 0 };
+  });
+}
+setWorld(LOCI[0]);
+
 const STORY_INTRO ="Le Citharoedus Magnus, barde suprême du rock, dont les accords maintiennent l'harmonie du monde, a été capturé par la Massa Informis : un agrégat gélatineux rouge, né d'une directive technocratique qui voulait remplacer la musique vivante par un bruit blanc standardisé. Privé de son chef d'orchestre, le monde tremble au bord de la cacophonie. Votre escouade, la Legio Harmonica, doit reconquérir quatre sanctuaires acoustiques en protégeant les deux Foci Harmonici, puis affronter la Massa Informis elle-même dans son Sanctum, jusqu'à l'extraction du maître. Corpus Organicum : un corps vivant n'est pas une addition d'individus isolés, mais un tout où chaque organe tient sa place. Placez vos défenses en conséquence.";
 const STORY_END = "La scène est libre. Le Citharoedus Magnus descend de sa cage, ajuste sa guitare et joue un seul accord, si pur que la Massa Informis se défait en poussière rouge. Le monde retrouve son harmonie, et chacun de vos organes, Fabri, Milites et Dux, sa juste place. Sub umbra alarum tuarum. Gloire à Dieu, et au bon accord.";
 const MOTTO = "Sub umbra alarum tuarum";
@@ -190,7 +251,7 @@ const MOTTO = "Sub umbra alarum tuarum";
 function xpForNext(level) { return Math.round(100 * Math.pow(level, 1.5)); }
 
 // Game settings: automatic aim, friendly fire, preparation time, how often the preparation comes back, opening screens
-function defaultOpts() { return { autoAim: true, friendly: false, prep: 60, every: 2, intro: true }; }
+function defaultOpts() { return { autoAim: true, friendly: false, prep: 60, every: 2, intro: true, radar: true }; }
 
 function defaultSave() {
   const heroes = {};
@@ -203,6 +264,6 @@ function defaultSave() {
   return {
     denarii: 140, p1: "guillaumus", p2: "emilius", locus: 0, unlocked: 1, completed: 0, heroes: heroes, deck: deck, owned: owned,
     cons: { amphore_huile: 1, cartouche_ether: 1, fiole_furor: 1 }, nextUid: 100, seenIntro: false, bestEndless: 0, mode: "action",
-    opts: defaultOpts()
+    opts: defaultOpts(), unlocks: {}
   };
 }

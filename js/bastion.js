@@ -7,12 +7,13 @@
    them with a cursor. Each hero has a kit that refills at every preparation. The waves are real time:
    run, shoot, and keep placing what is left of the kit in front of the hero.
    ========================================================================= */
-const KIT_IDS = ["mur", "sentinelle", "pylone", "canon", "gelee"];
+const KIT_IDS = ["mur", "sentinelle", "pylone", "canon", "flammes", "gelee"];
 const KIT = {
   mur: { id: "mur", name: "Mur", card: "vallum_ferratum", base: 4, price: 20, col: "#9ca3af", desc: "Rempart blindé : arrête les ennemis et forme le front d'un Organe Complet." },
   sentinelle: { id: "sentinelle", name: "Sentinelle", card: "ballista_gemina", base: 4, price: 35, col: "#38bdf8", desc: "Tourelle à double canon. Posée sur une autre sentinelle, elle monte de rang." },
   pylone: { id: "pylone", name: "Pylône", card: "amplificator", base: 3, price: 30, col: "#86efac", desc: "Accélère les tourelles voisines de 25 % et nourrit le Furor." },
-  canon: { id: "canon", name: "Canon à plasma", card: "pyro_tormentum", base: 0, price: 60, col: "#fb923c", desc: "Canon lourd : dégâts de zone autour de la cible." },
+  canon: { id: "canon", name: "Canon à plasma", short: "Canon", card: "pyro_tormentum", base: 0, price: 60, col: "#fb923c", desc: "Canon lourd : dégâts de zone autour de la cible." },
+  flammes: { id: "flammes", name: "Lance-flammes", short: "Flammes", card: "flammifera", base: 0, price: 55, col: "#f97316", unlock: "flammes", desc: "Tour d'attaque : jet de feu en cône à courte portée, brûle les ennemis. Gagné en libérant une arène." },
   gelee: { id: "gelee", name: "Gelée de mana", slime: true, base: 2, price: 30, col: "#4ade80", desc: "Une gelée alliée qui court au combat et frappe au corps à corps." }
 };
 const WEAPON_SHOP = [
@@ -21,6 +22,9 @@ const WEAPON_SHOP = [
   { id: "lute", name: "Luth-Canon", price: 70, desc: "Rafale de trois notes." }
 ];
 const REPAIR_PRICE = 40;
+
+// The items of the kit that the player has earned (the flamethrower comes with the first arena freed)
+function kitList() { return KIT_IDS.filter((id) => hasUnlock(KIT[id].unlock)); }
 
 function weaponKey(w) { return Object.keys(WEAPONS).find((k) => WEAPONS[k] === w) || "pistol"; }
 function purseTotal() { return game.purse + game.gold; }
@@ -49,7 +53,6 @@ function bastionStart() {
     p.owned = { [weaponKey(p.weapon)]: true };
     p.hand = [];
     p.ready = false;
-    p.cur = { c: 2 + p.idx, r: 3 };
     p.weaponId = weaponKey(p.weapon);
   });
   game.banner = null;
@@ -86,8 +89,9 @@ function closeShop() {
   game.prepT = prepDuration();
   game.players.forEach((p) => {
     p.ready = false;
-    p.cur.c = clamp(tileC(p.x), 2, 6);
-    p.cur.r = clamp(Math.floor(p.y / TILE), 1, 5);
+    p.cur.c = clamp(tileC(p.x), 0, COLS - 1);
+    p.cur.r = clamp(Math.floor(p.y / TILE), 0, ROWS - 1);
+    p.zoneIdx = 0;
   });
   game.banner = { txt: game.pending >= game.locus.waves.length ? "PRÉPARATION AVANT LE BOSS" : "PRÉPARATION", t: 0, life: 2.2, sub: "C pose, V change d'objet, ESQ. reprend un objet, TIR quand vous êtes prêt" };
   sound.sfxPhase();
@@ -101,10 +105,12 @@ function endPrep() {
 }
 
 /* ---------------------------------------------------------------- kit */
-function kitOf(p) { return KIT[KIT_IDS[p.kitSel || 0]]; }
+function kitIdOf(p) { const l = kitList(); return l[(p.kitSel || 0) % l.length]; }
+function kitOf(p) { return KIT[kitIdOf(p)]; }
 
 function cycleKit(p, d) {
-  p.kitSel = ((p.kitSel || 0) + d + KIT_IDS.length) % KIT_IDS.length;
+  const n = kitList().length;
+  p.kitSel = (((p.kitSel || 0) + d) % n + n) % n;
   sound.sfxCardSelect();
 }
 
@@ -120,14 +126,14 @@ function placeKit(p, id, x, y) {
     burst(sp.x, sp.y, 8, 12, "#4ade80", 90);
     sound.sfxDeploy();
   } else {
-    const pad = padTarget(x, y, kit.card);
+    const strict = strictPlacing();
+    const pad = padTarget(x, y, kit.card, strict);
     if (!pad) {
-      const dr = game.dissonance[Math.floor(y / TILE) * COLS + tileC(x)] > 0;
-      addText(p.x, p.y, dr ? "Dissonantia" : "Pas de dalle libre", "#fca5a5");
+      const why = strict ? buildProblem(tileC(x), Math.floor(y / TILE), kit.card, true) : (game.dissonance[Math.floor(y / TILE) * COLS + tileC(x)] > 0 ? "Dissonantia" : "Pas de place libre");
+      addText(strict ? x : p.x, strict ? y : p.y, why || "Pas de place libre", "#fca5a5");
       sound.sfxDeny();
       return false;
     }
-    if (game.phase === "prep") { p.cur.c = pad.c; p.cur.r = pad.r; }   // the cursor follows the tile really used
     const ex = structAtCR(pad.c, pad.r);
     if (ex) {
       ex.rank++;
@@ -170,7 +176,7 @@ function removeKitAt(p, c, r) {
 function bastionPlayerInput(p, inp) {
   if (inp.cycleP) cycleKit(p, 1);
   if (inp.cycleBP) cycleKit(p, -1);
-  if (inp.cardP) { const t = aimPoint(p); placeKit(p, KIT_IDS[p.kitSel || 0], t.x, t.y); }
+  if (inp.cardP) { const t = aimPoint(p); placeKit(p, kitIdOf(p), t.x, t.y); }
 }
 
 /* ---------------------------------------------------------------- the preparation (time frozen) */
@@ -180,15 +186,14 @@ function updatePrep(dt, inputs) {
     const inp = inputs[i] || NO_INPUT;
     p.anim += dt;
     if (p.down) return;
-    const dir = inp.mx || inp.my ? inp.mx + "," + inp.my : "";
-    if (dir !== p.curKey) { p.curKey = dir; p.curT = 0; if (dir) moveCursor(p, inp.mx, inp.my); }
-    else if (dir) { p.curT += dt; if (p.curT > 0.22) { p.curT = 0.12; moveCursor(p, inp.mx, inp.my); } }
+    updateCursor(p, inp, dt);
+    if (inp.cursorTo) { p.cur.c = clamp(inp.cursorTo.c, 0, COLS - 1); p.cur.r = clamp(inp.cursorTo.r, 0, ROWS - 1); }
     if (inp.cycleP) cycleKit(p, 1);
     if (inp.cycleBP) cycleKit(p, -1);
     const c = centerOf(p.cur.c, p.cur.r);
     p.fx = c.x - p.x; p.fy = c.y - p.y;
     const l = Math.hypot(p.fx, p.fy) || 1; p.fx /= l; p.fy /= l;
-    if (inp.cardP) placeKit(p, KIT_IDS[p.kitSel || 0], c.x, c.y);
+    if (inp.cardP) placeKit(p, kitIdOf(p), c.x, c.y);
     if (inp.item) useConsumable(p, inp.item);
     if (inp.furorP) tryFuror(p);
     if (inp.fireP) { p.ready = !p.ready; sound.sfxClick(); }
@@ -204,12 +209,5 @@ function updatePrep(dt, inputs) {
 }
 
 /* ---------------------------------------------------------------- friendly fire and manual aim */
-const mouseAim = { t: -99999, wx: 0, wy: 0, down: false };
-
-// Screen point of the canvas (960 x 544 view) back to a point of the ground
-function unproject(sx, sy) {
-  const u = clamp((sy - TOP) / (BOT - TOP), 0, 1.4) * 0.89;
-  const t = (-0.78 + Math.sqrt(0.6084 + 0.44 * u)) / 0.22;
-  const k = 0.78 + 0.22 * t;
-  return { x: clamp(480 + (sx - 480) / k, 0, WORLD_W), y: clamp(t * WORLD_H, 0, WORLD_H) };
-}
+// sx, sy: the mouse on the screen; wx, wy: the same point on the ground (redone every step, since the camera moves)
+const mouseAim = { t: -99999, sx: 480, sy: 280, wx: 0, wy: 0, down: false };
